@@ -15,7 +15,7 @@
 #import "../TaskRop/RemoteCall.h"
 #import "../TaskRop/VM.h"
 #import "../kexploit/kutils.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../utils/process.h"
 #import <fcntl.h>
 #import <sys/mman.h>
@@ -284,7 +284,7 @@ bool fontow_apply(FontOWTarget target, NSString *fontPath, NSString **result)
 {
     __autoreleasing NSString *dummy = nil;
     if (!result) result = &dummy;
-    if (!kexploit_krw_ready()) { *result = @"Kernel access isn't active."; return false; }
+    if (!kernel_session_ready()) { *result = @"Kernel access isn't active."; return false; }
     NSString *path = fontow_target_path(target);
     NSData *font = [NSData dataWithContentsOfFile:fontPath options:NSDataReadingMappedIfSafe error:nil];
     if (!path || !font.length) { *result = @"The font couldn't be read."; return false; }
@@ -374,7 +374,7 @@ bool fontow_restore(FontOWTarget target, NSString **result)
     __autoreleasing NSString *dummy = nil;
     if (!result) result = &dummy;
     if (!fontow_is_replaced(target)) { *result = @"It's the original already."; return true; }
-    if (!kexploit_krw_ready()) { *result = @"Kernel access isn't active."; return false; }
+    if (!kernel_session_ready()) { *result = @"Kernel access isn't active."; return false; }
     NSData *original = [NSData dataWithContentsOfFile:fontow_backup_path(target) options:NSDataReadingMappedIfSafe error:nil];
     NSString *backupFamily = fontpatch_family_name(original);
     NSString *currentFamily = fontpatch_family_name([NSData dataWithContentsOfFile:fontow_target_path(target)

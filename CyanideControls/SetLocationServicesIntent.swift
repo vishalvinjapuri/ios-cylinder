@@ -58,7 +58,8 @@ enum CyanideLocationRequest {
     /// Any cyanide:// request the app's SceneDelegate handles (Location
     /// Services, respring, reboot), waiting for its outcome.
     @MainActor
-    static func runURL(_ string: String, timeoutMessage: String) async throws {
+    static func runURL(_ string: String, timeoutMessage: String,
+                       timeout: TimeInterval = Self.timeout) async throws {
         // App-side handler (SceneDelegate +cy_runLocationURL:completion:).
         // Looked up at run time: the class only exists in the app.
         let url = URL(string: string)! as NSURL
@@ -80,7 +81,7 @@ enum CyanideLocationRequest {
                 handler.perform(selector, with: url, with: completion as AnyObject)
                 guard resolver.continuation != nil else { return }   // already answered
                 resolver.timeout = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: UInt64(Self.timeout * 1_000_000_000))
+                    try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                     if Task.isCancelled { return }
                     resolver.finish(false, timeoutMessage)
                 }

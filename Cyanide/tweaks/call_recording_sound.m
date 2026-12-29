@@ -8,8 +8,7 @@
 // that also writes to the log when LogTextView.h comes first.
 #import "../LogTextView.h"
 #import "file_protection.h"
-#import "../kexploit/kexploit_opa334.h"
-#import "../kexploit/persistence.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/vnode.h"
 #import "../utils/sandbox.h"
 
@@ -58,32 +57,9 @@ static bool cr_prepare_sandbox(void)
         return true;
     }
 
-    if (krw_persistence_consume_launchd_root_file_token() &&
-        check_sandbox_var_rw() == 0) {
-        printf("[CALLREC] sandbox ok via launchd root file token\n");
-        return true;
-    }
-
     if (patch_sandbox_ext() == 0 && check_sandbox_var_rw() == 0) {
         printf("[CALLREC] sandbox ok via patch_sandbox_ext\n");
         return true;
-    }
-
-    static const char *donors[] = {
-        "cfprefsd",
-        "callservicesd",
-        "mobilephone",
-        "sysdiagnosed",
-        "mobile_installation_proxy",
-        "installd",
-        NULL,
-    };
-
-    for (int i = 0; donors[i]; i++) {
-        if (borrow_sandbox_ext(donors[i]) == 0 && check_sandbox_var_rw() == 0) {
-            printf("[CALLREC] sandbox ok via borrow_sandbox_ext(%s)\n", donors[i]);
-            return true;
-        }
     }
 
     printf("[CALLREC] could not unlock /private/var rw access\n");
@@ -488,7 +464,7 @@ static bool cr_restore_payloads(void)
 
 bool call_recording_sound_set_disabled(bool disabled)
 {
-    if (!kexploit_krw_ready()) {
+    if (!kernel_session_ready()) {
         printf("[CALLREC] refusing file edit: KRW is not active/recovered\n");
         log_user("[CALLREC] Failed: kernel recovery is not active. Run the chain first.\n");
         return false;

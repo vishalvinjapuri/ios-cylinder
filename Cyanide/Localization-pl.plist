@@ -193,14 +193,6 @@
 		<string>Limit 3 aplikacji</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>Ograniczone wyszukiwanie A18</string>
-		<key>A18 exploit path</key>
-		<string>Metoda exploita A18</string>
-		<key>A18 interleaved search</key>
-		<string>Wyszukiwanie z przeplotem A18</string>
-		<key>A18 memory shaping</key>
-		<string>Kształtowanie pamięci A18</string>
 		<key>About</key>
 		<string>Informacje</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>Nadzór</string>
 		<key>Switch to Fastest</key>
 		<string>Przełącz na najwyższą szybkość</string>
-		<key>Switch to pe_v3</key>
-		<string>Przełącz na pe_v3</string>
 		<key>Switcher style</key>
 		<string>Styl przełącznika aplikacji</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>Górne przesunięcie Y</string>
 		<key>Traffic History</key>
 		<string>Historia ruchu sieciowego</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>Wypróbować metodę exploita pe_v3?</string>
 		<key>Turn system services off and on</key>
 		<string>Włączaj i wyłączaj usługi systemowe</string>
 		<key>Turning Off Location Services</key>

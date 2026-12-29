@@ -15,8 +15,9 @@
 #import "../kexploit/krw.h"
 #import "../kexploit/offsets.h"
 #import "../kexploit/kutils.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/terminus_backend.h"
+#import "../kexploit/terminus_a13_legacy.h"
 
 #define VM_PAGE_PACKED_PTR_BITS                         31
 #define VM_PAGE_PACKED_PTR_SHIFT                        6
@@ -289,11 +290,11 @@ struct VMObject vm_get_object(uint64_t map, uint64_t address)
 }
  
 
-static struct VMShmem vm_create_shmem_with_object_len(struct VMObject *object, uint64_t len, bool capToObject);
+static struct VMShmem vm_create_shmem_with_object_len(struct VMObject *object, uint64_t len, bool capToObject, vm_prot_t prot);
 
 struct VMShmem vm_create_shmem_with_object(struct VMObject *object)
 {
-    return vm_create_shmem_with_object_len(object, PAGE_SIZE, true);
+    return vm_create_shmem_with_object_len(object, PAGE_SIZE, true, VM_PROT_ALL);
 }
 
 // As above, for `len` bytes (a page multiple) instead of one page.
@@ -301,7 +302,8 @@ struct VMShmem vm_create_shmem_with_object(struct VMObject *object)
 // for a caller that knows the range is valid from elsewhere: a vnode object
 // can report far less than its file (SFUI.ttf: 16 KB for 8.3 MB) while every
 // page of it faults in fine through the file's own mapping.
-static struct VMShmem vm_create_shmem_with_object_len(struct VMObject *object, uint64_t len, bool capToObject)
+// prot: the most access the local mapping gets.
+static struct VMShmem vm_create_shmem_with_object_len(struct VMObject *object, uint64_t len, bool capToObject, vm_prot_t prot)
 {
     struct VMShmem shmem = {0};
     if (!object || !is_kaddr_valid(object->address)) {
@@ -412,6 +414,24 @@ static struct VMShmem vm_create_shmem_with_object_len(struct VMObject *object, u
             mach_vm_deallocate(mach_task_self_, localAddr, roundedSize);
             return shmem;
         }
+        // Only the A13 has used this path on iOS 27 so far. Elsewhere, prove
+        // that this is the entry made above and that the target looks like a
+        // live object before anything in the kernel is written.
+        if (!TerminusA13LegacyDevice()) {
+            const struct vm_map_entry27_raw *e27 = (const struct vm_map_entry27_raw *)entryBuf;
+            uint64_t before = krw_op_error_count();
+            uint32_t refs = kread32(object->address + off_vm_object_ref_count);
+            bool readOK = krw_op_error_count() == before;
+            if (e27->end <= e27->start || e27->end - e27->start != roundedSize ||
+                (e27->start & PAGE_MASK_K) || !readOK || refs == 0 || refs > (1u << 20)) {
+                printf("[VM] not mapping: entry %#llx-%#llx (expected size %#llx), object %#llx refs=%u read=%d\n",
+                       (unsigned long long)e27->start, (unsigned long long)e27->end,
+                       (unsigned long long)roundedSize, (unsigned long long)object->address, refs, readOK);
+                mach_port_deallocate(mach_task_self_, memoryObject);
+                mach_vm_deallocate(mach_task_self_, localAddr, roundedSize);
+                return shmem;
+            }
+        }
     } else {
         const struct vm_map_entry *entry = (const struct vm_map_entry *)entryBuf;
         if (entry->vme_kernel_object || entry->is_sub_map) {
@@ -471,8 +491,8 @@ static struct VMShmem vm_create_shmem_with_object_len(struct VMObject *object, u
     }
  
     mach_vm_address_t mappedAddr = 0;
-    vm_prot_t curProt = VM_PROT_ALL | VM_PROT_IS_MASK;
-    vm_prot_t maxProt = VM_PROT_ALL | VM_PROT_IS_MASK;
+    vm_prot_t curProt = prot | VM_PROT_IS_MASK;
+    vm_prot_t maxProt = prot | VM_PROT_IS_MASK;
  
     ret = mach_vm_map(mach_task_self_, &mappedAddr, len, 0,
                        VM_FLAGS_ANYWHERE, memoryObject,
@@ -582,13 +602,13 @@ struct VMShmem vm_map_object_range(uint64_t object, uint64_t objectOffset, uint6
     // patched with vme_offset = objectOffset (0 here), so the mapping offset
     // alone selects the bytes.
     struct VMObject o = { .vmAddress = 0, .address = object, .objectOffset = 0, .entryOffset = objectOffset };
-    return vm_create_shmem_with_object_len(&o, len, true);
+    return vm_create_shmem_with_object_len(&o, len, true, VM_PROT_READ);   // only read from
 }
 
 struct VMShmem vm_map_file_object_range(uint64_t object, uint64_t objectOffset, uint64_t len)
 {
     struct VMObject o = { .vmAddress = 0, .address = object, .objectOffset = 0, .entryOffset = objectOffset };
-    return vm_create_shmem_with_object_len(&o, len, false);
+    return vm_create_shmem_with_object_len(&o, len, false, VM_PROT_ALL);
 }
 
 void vm_shmem_release(struct VMShmem *shmem, uint64_t len)

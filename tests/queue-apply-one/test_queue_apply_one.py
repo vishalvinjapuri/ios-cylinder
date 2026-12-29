@@ -47,4 +47,30 @@ with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t); (t / "m.m").write_text(STUB + CODE + MAIN)
     subprocess.run(["xcrun", "clang", "-fobjc-arc", "-Wno-everything", "-framework", "Foundation", t / "m.m", "-o", t / "t"], check=True)
     subprocess.run([t / "t"], check=True)
+# Icon labels: only with the Home Screen layout, or when that is already applied.
+S = (D.parent / "SettingsViewController.m").read_text()
+RULE = method(S, "static BOOL settings_run_sets_icon_labels(NSSet<NSString *> *onlyKeys)")
+LABELS = r'''
+#import <Foundation/Foundation.h>
+#include <assert.h>
+static NSString *kSettingsSBCEnabled = @"SBC"; static BOOL applied;
+static BOOL settings_tweak_is_applied(NSString *k) { assert([k isEqual:@"SBC"]); return applied; }
+''' + RULE + r'''
+int main(void) { @autoreleasepool {
+    NSSet *other = [NSSet setWithObject:@"AppLibrary"], *layout = [NSSet setWithObject:@"SBC"];
+    assert(settings_run_sets_icon_labels(nil));        // a normal run
+    assert(settings_run_sets_icon_labels(layout));
+    assert(!settings_run_sets_icon_labels(other));     // hid every label before
+    applied = YES; assert(settings_run_sets_icon_labels(other));
+} }
+'''
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t); (t / "l.m").write_text(LABELS)
+    subprocess.run(["xcrun", "clang", "-fobjc-arc", "-Wno-everything", "-framework", "Foundation", t / "l.m", "-o", t / "l"], check=True)
+    subprocess.run([t / "l"], check=True)
+step = S[S.index("BOOL setLabels = settings_run_sets_icon_labels(springBoardPendingOnly ? settings_run_only_keys() : nil);"):]
+step = step[:step.index("// After the layout steps, which rebuild the pages' icons.")]
+assert "if (setLabels && [d boolForKey:kSettingsSBCEnabled] && [d boolForKey:kSettingsSBCHideLabels]) {" in step
+assert "} else if (setLabels) {" in step
+assert "if (setLabels && [d boolForKey:kSettingsSBCEnabled]) {" in step
 print("queue apply one ok")

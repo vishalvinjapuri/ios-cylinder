@@ -193,14 +193,6 @@
 		<string>Limit 3 aplikací</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>A18 omezené hledání</string>
-		<key>A18 exploit path</key>
-		<string>Cesta exploitu A18</string>
-		<key>A18 interleaved search</key>
-		<string>A18 prokládané hledání</string>
-		<key>A18 memory shaping</key>
-		<string>A18 tvarování paměti</string>
 		<key>About</key>
 		<string>O aplikaci</string>
 		<key>Access</key>
@@ -1017,8 +1009,6 @@
 		<string>Supervize</string>
 		<key>Switch to Fastest</key>
 		<string>Přepnout na nejrychlejší</string>
-		<key>Switch to pe_v3</key>
-		<string>Přepnout na pe_v3</string>
 		<key>Switcher style</key>
 		<string>Styl přepínače</string>
 		<key>System</key>
@@ -1053,8 +1043,6 @@
 		<string>Horní odsazení</string>
 		<key>Traffic History</key>
 		<string>Historie provozu</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>Vyzkoušet cestu exploitu pe_v3?</string>
 		<key>Turn system services off and on</key>
 		<string>Vypínat a zapínat systémové služby</string>
 		<key>Turning Off Location Services</key>

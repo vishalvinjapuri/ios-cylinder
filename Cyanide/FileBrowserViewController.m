@@ -5,9 +5,8 @@
 
 #import "FileBrowserViewController.h"
 #import "Localization/CyanideLanguage.h"
-#import "utils/file_access.h"
 #import "SettingsViewController.h"
-#import "kexploit/kexploit_opa334.h"
+#import "kexploit/kernel_session.h"
 #import "kexploit/terminus_sbx.h"
 #import "PlistEditorViewController.h"
 #import "FBAppContainers.h"
@@ -41,9 +40,21 @@ static void fb_suppress_popup_bar(UIViewController *vc, BOOL suppressed)
 // user mobile, so Unix permissions still apply.
 static _Atomic(bool) g_fb_write_enabled = false;
 
+// iOS 27 has no SpringBoard "/" extension: root file access there runs after
+// Terminus root tokens. This is only the version check.
+static BOOL fb_ios27_or_later(void)
+{
+    static BOOL applies;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        applies = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27;
+    });
+    return applies;
+}
+
 // Root Access goes through launchd before iOS 27; on Terminus targets on iOS 27
-// it reads locally after lifting Cyanide's sandbox with root tokens (only for
-// paths mobile couldn't already open — ordinary folders still use hotd0g).
+// it reads locally after lifting Cyanide's sandbox with root tokens. Ordinary
+// folders use the same lifted sandbox.
 static BOOL fb_root_access_on(void)
 {
     return settings_root_browser_available() &&
@@ -2349,7 +2360,7 @@ static NSString *fb_size_notes(FBSizeJob *job, BOOL rootOn)
     if (job.unreadable)
         [notes addObject:[NSString stringWithFormat:@"%@ folder%@ could not be read%@.", fb_count_string(job.unreadable),
                           job.unreadable == 1 ? @"" : @"s",
-                          rootOn || file_access_applies() ? @"" : @" (turn on Root Access in ⋯ to include them)"]];
+                          rootOn ? @"" : @" (turn on Root Access in ⋯ to include them)"]];
     if (job.viaRoot && job.estimated)
         [notes addObject:[NSString stringWithFormat:@"%@ folder%@ read as root; the on-disk size of %@ file%@ is estimated.",
                           fb_count_string(job.viaRoot), job.viaRoot == 1 ? @"" : @"s",
@@ -2665,11 +2676,6 @@ static const NSUInteger kFBSizeShownItems = 100;
 
 @end
 
-static void fb_open_wq_files(void)
-{
-    [UIApplication.sharedApplication openURL:[NSURL URLWithString:kWQFilesURL] options:@{} completionHandler:nil];
-}
-
 @implementation FileBrowserViewController
 
 - (instancetype)initWithPath:(NSString *)path
@@ -2703,53 +2709,8 @@ static void fb_open_wq_files(void)
 
     self.refreshControl = [UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(pullToRefresh) forControlEvents:UIControlEventValueChanged];
-    [self addWQFilesNote];
     [self reload];
     [self lookUpContainer];
-}
-
-// iOS 27: a note above the first folder about WQ Files, which does more with
-// app data. The same link stays in the ⋯ menu of every folder.
-- (void)addWQFilesNote
-{
-    if (!file_access_applies()) return;
-    for (UIViewController *vc in self.navigationController.viewControllers)
-        if (vc != self && [vc isKindOfClass:FileBrowserViewController.class]) return;
-    UIButtonConfiguration *cfg = [UIButtonConfiguration grayButtonConfiguration];
-    cfg.title = @"Working with app data?";
-    cfg.subtitle = @"WQ Files also backs up and restores app data and cleans app caches. Get it on GitHub.";
-    cfg.image = [UIImage systemImageNamed:@"arrow.up.right.square"];
-    cfg.imagePadding = 10;
-    cfg.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
-    UIButton *note = [UIButton buttonWithConfiguration:cfg primaryAction:
-        [UIAction actionWithHandler:^(UIAction *a) { fb_open_wq_files(); }]];
-    note.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
-    note.accessibilityTraits = UIAccessibilityTraitLink;
-    note.translatesAutoresizingMaskIntoConstraints = NO;
-    UIView *header = [UIView new];
-    [header addSubview:note];
-    NSLayoutConstraint *trailing = [note.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16];
-    NSLayoutConstraint *bottom = [note.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8];
-    trailing.priority = bottom.priority = UILayoutPriorityRequired - 1;   // the header starts at zero size
-    [NSLayoutConstraint activateConstraints:@[
-        [note.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:16],
-        [note.topAnchor constraintEqualToAnchor:header.topAnchor constant:8], trailing, bottom,
-    ]];
-    self.tableView.tableHeaderView = header;
-}
-
-- (void)viewDidLayoutSubviews
-{
-    [super viewDidLayoutSubviews];
-    UIView *header = self.tableView.tableHeaderView;
-    CGFloat width = self.tableView.bounds.size.width;
-    if (!header || width <= 0) return;
-    CGFloat height = ceil([header systemLayoutSizeFittingSize:CGSizeMake(width, 0)
-                                withHorizontalFittingPriority:UILayoutPriorityRequired
-                                      verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height);
-    if (fabs(header.frame.size.height - height) < 0.5 && fabs(header.frame.size.width - width) < 0.5) return;
-    header.frame = CGRectMake(0, 0, width, height);
-    self.tableView.tableHeaderView = header;
 }
 
 - (void)pullToRefresh
@@ -2970,11 +2931,7 @@ static void fb_open_wq_files(void)
         ]],
         [UIMenu menuWithTitle:@"Access" image:nil identifier:nil options:UIMenuOptionsDisplayInline
                      children:settings_root_browser_available()
-                         ? @[ rootAccess ] : @[]],
-        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline
-                     children:file_access_applies() ? @[
-            [UIAction actionWithTitle:@"WQ Files on GitHub" image:[UIImage systemImageNamed:@"arrow.up.right.square"]
-                           identifier:nil handler:^(UIAction *x) { fb_open_wq_files(); }] ] : @[]],
+                         ? @[ rootAccess ] : @[]]
     ]];
     UIBarButtonItem *go = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"]
                                                             menu:optionsMenu];
@@ -3386,16 +3343,8 @@ static void fb_open_wq_files(void)
         };
         NSError *err = nil;
         BOOL ordinaryIncomplete = NO;
-        // iOS 27.2.1 refuses some folders below Library until asked for them.
-        if (file_access_applies()) (void)file_access_ensure_path(path);
         NSArray<NSString *> *names = fb_bounded_directory_names(path, &ordinaryIncomplete, &err);
         NSString *status = nil;
-        // iOS 27 won't list mobile's folder itself: show what opens inside it.
-        BOOL knownOnly = NO;
-        if (!names && file_access_applies()) {
-            NSArray<NSString *> *known = file_access_known_children(path);
-            if (known.count) { names = known; knownOnly = YES; }
-        }
 
         // Not readable as mobile and root access is on: list it through launchd.
         if (!names && rootOn) {
@@ -3420,7 +3369,7 @@ static void fb_open_wq_files(void)
                 return;
             }
             status = rootErr ?: @"This folder is not readable, even as root.";
-            if (file_access_applies() ? !terminus_sbx_is_escaped() : !kexploit_krw_ready()) {
+            if (fb_ios27_or_later() ? !terminus_sbx_is_escaped() : !kernel_session_ready()) {
                 status = @"Root Access needs kernel access. Pull down to start a run.";
                 dispatch_async(dispatch_get_main_queue(), ^{
                     typeof(self) me = weakSelf;
@@ -3436,11 +3385,6 @@ static void fb_open_wq_files(void)
         for (NSString *name in names) {
             if (!showHidden && [name hasPrefix:@"."]) { filteredOut++; continue; }
             FBEntry *e = fb_entry_at(path, name);
-            if (knownOnly) {   // may refuse lstat or listing, but leads somewhere
-                e.isDirectory = YES;
-                e.readable = YES;
-                e.statFailed = NO;
-            }
             // With root access on, an item mobile can't read is exactly what
             // root can open: keep it, and route it through launchd.
             if (rootOn && !e.readable && !e.statFailed) {
@@ -3464,9 +3408,7 @@ static void fb_open_wq_files(void)
             else if (code == ENOTDIR)
                 status = @"Not a folder.";
             else if (code == EACCES || code == EPERM || err.code == NSFileReadNoPermissionError)
-                status = (file_access_applies() && !settings_root_browser_available())
-                    ? @"iOS doesn't let Cyanide open this folder."
-                    : @"Permission denied. Turn on Root Access (read-only) in the ⋯ menu to read it as root.";
+                status = @"Permission denied. Turn on Root Access (read-only) in the ⋯ menu to read it as root.";
             else
                 status = err.localizedDescription ?: @"Couldn't read this folder.";
         } else if (!names) {
@@ -3498,11 +3440,11 @@ static void fb_open_wq_files(void)
     [self.refreshControl endRefreshing];
     if (self.unlocking) return;
     self.unlocking = YES;
-    self.status = file_access_applies() ? @"Getting file access…"
+    self.status = fb_ios27_or_later() ? @"Getting root access…"
         : @"Lifting the filesystem sandbox through SpringBoard… (one time per app launch)";
     [self applyFilter];
     __weak typeof(self) weakSelf = self;
-    settings_unlock_filesystem_async(NO, ^(BOOL ok, NSString *message) {
+    settings_unlock_filesystem_with_root_tokens_async(NO, ^(BOOL ok, NSString *message) {
         typeof(self) s = weakSelf;
         if (!s) return;
         s.unlocking = NO;
@@ -3668,7 +3610,7 @@ static void fb_open_wq_files(void)
 - (NSString *)cleanerRelativePathFor:(FBEntry *)e
 {
     // The cleaner takes system files only on iOS 27, no app folders.
-    if (file_access_applies()) return nil;
+    if (fb_ios27_or_later()) return nil;
     FBAppContainer *c = self.container;
     if (!c || c.kind != FBContainerKindData || !c.identifier.length || e.isSymlink || e.viaRoot) return nil;
     if (!e.isDirectory && !S_ISREG(e.mode)) return nil;

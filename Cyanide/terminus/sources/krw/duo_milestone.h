@@ -192,6 +192,9 @@ FOUNDATION_EXPORT BOOL krw_duo_memory_probe(
 /// VM-map/page-mapping path is used.
 FOUNDATION_EXPORT BOOL krw_duo_general_session_start(
     krw_log_block_t _Nullable logger, NSError **error);
+FOUNDATION_EXPORT BOOL krw_duo_general_session_start_for_process(
+    const char * _Nullable processName,
+    krw_log_block_t _Nullable logger, NSError **error);
 /// YES after a Duo session retained SpringBoard's target exception handler
 /// (threads_ro rotated). A SpringBoard/device reboot is required before the
 /// next session; the target thread cannot be safely re-armed in this boot.
@@ -222,6 +225,15 @@ FOUNDATION_EXPORT BOOL krw_duo_general_call_name(
 /// NO when this device or session can't do that; the session goes on.
 FOUNDATION_EXPORT BOOL krw_duo_general_run_loop(unsigned milliseconds,
                                                 NSError **error);
+/// YES when the general session can let the target main run loop run and take
+/// it back between short slices. NO on the A15 target where a nested run loop
+/// does not refresh the watchdog (iPhone14,2 on 24A446).
+FOUNDATION_EXPORT BOOL krw_duo_general_pump_supported(void);
+/// While enabled, runs the target main run loop between commands instead of
+/// holding it. `sliceMs` is clamped to 5...200. Off by default, so one-shot
+/// tweak runs keep their existing hold/release behaviour.
+FOUNDATION_EXPORT void krw_duo_general_set_live_pump(BOOL enabled,
+                                                     unsigned sliceMs);
 FOUNDATION_EXPORT BOOL krw_duo_general_call_address(
     uint64_t address, const uint64_t * _Nullable args,
     uint64_t * _Nullable result, NSError **error);

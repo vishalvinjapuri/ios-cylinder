@@ -22,8 +22,18 @@ NSArray<NSDictionary *> *app_decrypt_store_apps(void);
 // Where finished IPAs are kept (Cyanide's Documents/Decrypted).
 NSString *app_decrypt_output_dir(void);
 
-// Builds <output dir>/<Name>_<version>_decrypted.ipa. `progress(step, 0…1)` is
-// called on the calling thread. Returns the IPA path, or nil with *errorOut.
+// The steps the user sees. Connecting happens in the caller, before the build.
+typedef NS_ENUM(NSInteger, AppDecryptPhase) {
+    AppDecryptPhaseConnect = 0,
+    AppDecryptPhaseStartApp,
+    AppDecryptPhaseDecrypt,
+    AppDecryptPhasePack,
+    AppDecryptPhaseDisconnect,   // the IPA is saved; the caller closes the session
+};
+
+// Builds <output dir>/<Name>_<version>_decrypted.ipa. `progress(phase, detail,
+// 0…1)` is called on the calling thread; the fraction counts from
+// AppDecryptPhaseDecrypt on. Returns the IPA path, or nil with *errorOut.
 // useSpringBoard: a SpringBoard session is open (caller holds it); when iOS
 // won't decrypt inside Cyanide, SpringBoard does it.
 // customBundleID: optional. When set, the main bundle and its nested
@@ -31,4 +41,4 @@ NSString *app_decrypt_output_dir(void);
 // must re-sign the IPA for the new ID before installing it.
 NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
                                NSString *customBundleID,
-                               void (^progress)(NSString *step, double fraction), NSString **errorOut);
+                               void (^progress)(AppDecryptPhase phase, NSString *detail, double fraction), NSString **errorOut);

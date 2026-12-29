@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Cylinder and Snow on the Mac, as small Mac Catalyst apps. Set OUT to a folder
+# Cylinder on the Mac, as small Mac Catalyst apps. Set OUT to a folder
 # to keep pictures.
 #   test_effects    every effect's keyframes, played back, against its script
-#   test_cylinder   the tweaks against a stand-in home screen (four windows show
+#   test_cylinder   the tweak against a stand-in home screen (four windows show
 #                   for some seconds)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -33,7 +33,7 @@ P
     codesign -fs - "$TMP/$name.app" 2>/dev/null
 }
 app effects test_effects.m & A=$!
-app tweak test_cylinder.m $T/cylinder.m $T/cylinder_recorder.m $T/snow.m & B=$!
+app tweak test_cylinder.m $T/cylinder.m $T/cylinder_recorder.m & B=$!
 wait $A; wait $B
 
 # The parts are independent, so they run at the same time.

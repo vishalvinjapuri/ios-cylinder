@@ -145,6 +145,10 @@ bool remote_call_duo_session_lost(bool *restarted);
 // A Duo session holds SpringBoard's main thread between calls. This lets its
 // run loop go for about milliseconds. False when that isn't possible.
 bool remote_call_run_main_loop(unsigned milliseconds);
+// Keeps SpringBoard responsive while a live tweak needs the Duo session: while
+// enabled, the session gives the main run loop short slices between commands.
+// No-op unless a local Duo session is active. Off by default.
+void remote_call_set_live_main_loop_pump(bool enabled, unsigned sliceMs);
 int remote_call_set_stable_timeout_floor_ms(int timeoutMS);
 RemoteCallInitFailure remote_call_last_init_failure(void);
 uint32_t remote_call_last_init_failure_pid(void);

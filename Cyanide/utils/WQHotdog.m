@@ -1228,7 +1228,7 @@ static int wq_hd_ls_record_exists(NSString *bundleID)
 // under, or an app iOS hasn't registered yet, gets the connection cut off:
 // XPC interrupted, then 4097. Logs what the service sees and returns the
 // reason for the user, or nil when the signature fits.
-static NSString *wq_hd_identity_check(void)
+static NSString *wq_hd_identity_check(BOOL refused)
 {
     NSString *appID = nil, *signing = nil;
     WQHDTaskRef task = SecTaskCreateFromSelf(kCFAllocatorDefault);
@@ -1256,6 +1256,9 @@ static NSString *wq_hd_identity_check(void)
         return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. Signulous signed Cyanide as \"%@\" but installed it as \"%@\". Sign it again in Signulous with Match provisioning identifier turned on (iOS installs it as a new app, so export your backups first).", seen, installed);
     if (installed.length && ![seen isEqualToString:installed])
         return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. It identifies Cyanide by its signature as \"%@\", but Cyanide is installed as \"%@\". Sign Cyanide again so that the application-identifier matches the bundle ID (some signers change one but not the other).", seen, installed);
+    // Before a refusal only a mismatch counts: installs without the entitlement
+    // (iOS 27.0.1) or with an unclear record can still work, so let them ask.
+    if (!refused) return nil;
     // iOS 16 and 17 need the entitlement (iPadOS 17.7.11 cut off an install
     // without one and answered the .tipa); iOS 27.0.1 falls back to the
     // signing identifier; 18 and 26 are untested, and TrollStore Lite runs
@@ -1472,7 +1475,7 @@ static BOOL wq_hd_connect_attempt(NSString **outError)
         // whose signature names no app iOS knows (wq_hd_identity_check;
         // reproduced on iPadOS 27.0.1 with a mismatched application-identifier),
         // and a stuck service does it too. Siri and get-task-allow play no part.
-        NSString *identity = code == 4097 ? wq_hd_identity_check() : nil;
+        NSString *identity = code == 4097 ? wq_hd_identity_check(YES) : nil;
         NSString *hint = identity ? @"; the Siri Shortcuts service doesn't recognize this app's signature (see the line above)"
             : code == 4097 ? @"; the Siri Shortcuts service isn't answering (the signature names an installed app, so a restart is the next step)" : @"";
         NSString *detail = [NSString stringWithFormat:@"%@ [siri=%d dev=%d proto=%d sb=%d%@]",
@@ -1527,7 +1530,7 @@ static BOOL wq_hd_connect_attempt(NSString **outError)
     wq_log(@"hotdog: connected to VoiceShortcuts");
     // Once, for comparison with Logs where the service cuts WQ Files off.
     static dispatch_once_t identityLogged;
-    dispatch_once(&identityLogged, ^{ (void)wq_hd_identity_check(); });
+    dispatch_once(&identityLogged, ^{ (void)wq_hd_identity_check(NO); });
     return YES;
 }
 
@@ -1868,6 +1871,11 @@ NSString *wq_hotdog_identity_problem(void)
     return problem;
 }
 
+NSString * _Nullable wq_hotdog_signature_problem(void)
+{
+    return wq_hd_identity_check(NO);
+}
+
 BOOL wq_hotdog_service_refused(void)
 {
     NSRecursiveLock *lock = wq_hd_lock();
@@ -2055,6 +2063,7 @@ BOOL wq_hotdog_plain_bookmark_available(void)
 BOOL wq_hotdog_available(void) { return NO; }
 BOOL wq_hotdog_service_refused(void) { return gHDServiceRefused; }
 NSString *wq_hotdog_identity_problem(void) { return gHDIdentityProblem; }
+NSString * _Nullable wq_hotdog_signature_problem(void) { return nil; }
 WQHotdogServiceState wq_hotdog_probe_service(NSTimeInterval *seconds, NSString **detail)
 {
     if (seconds) *seconds = 0;

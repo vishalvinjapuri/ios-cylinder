@@ -20,6 +20,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/attr.h>
+#include <sys/stat.h>
 
 // The data-protection class of `path`, or of its folder when the file doesn't
 // exist (a new file would take the folder's class), or -1 if unknown.
@@ -75,4 +76,46 @@ static inline bool cy_match_protection_class(int fd, int cls, const char *tag)
     }
     printf("[%s] temp protection class %d -> %d (matches the original)\n", tag, now, cls);
     return true;
+}
+
+// Owner-settable BSD flags that make writes, xattr removal, replacement and
+// directory changes fail with EPERM even after the owner and mode are widened.
+// Root can clear the SF_ permission flags too, but this app only holds sandbox
+// root tokens, not uid 0. Keep the original flags so every caller restores them.
+static inline unsigned int cy_lock_flags_mask(void)
+{
+    return (unsigned int)(UF_IMMUTABLE | UF_APPEND);
+}
+
+// Saves the lock flags on `path` (without following a symlink) and clears
+// them. On success *savedFlags holds the mask the caller must restore.
+// Returns false if the path cannot be inspected or a flag is still present.
+static inline bool cy_clear_lock_flags(const char *path, unsigned int *savedFlags)
+{
+    if (savedFlags) *savedFlags = 0;
+    if (!path) return false;
+    struct stat st = {0};
+    if (lstat(path, &st) != 0) return false;
+    const unsigned int lock = (unsigned int)(st.st_flags & cy_lock_flags_mask());
+    if (savedFlags) *savedFlags = lock;
+    if (lock == 0) return true;
+    if (lchflags(path, st.st_flags & ~cy_lock_flags_mask()) != 0) return false;
+    struct stat now = {0};
+    return lstat(path, &now) == 0 &&
+        (now.st_flags & cy_lock_flags_mask()) == 0;
+}
+
+// Puts back only the flags saved by cy_clear_lock_flags, leaving any other
+// flags the filesystem or the process may have added in the meantime alone.
+static inline bool cy_restore_lock_flags(const char *path, unsigned int savedFlags)
+{
+    if (!path) return false;
+    const unsigned int lock = savedFlags & cy_lock_flags_mask();
+    if (lock == 0) return true;
+    struct stat st = {0};
+    if (lstat(path, &st) != 0) return false;
+    if ((st.st_flags & lock) == lock) return true;
+    if (lchflags(path, st.st_flags | lock) != 0) return false;
+    struct stat now = {0};
+    return lstat(path, &now) == 0 && (now.st_flags & lock) == lock;
 }

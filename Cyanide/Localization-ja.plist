@@ -193,14 +193,6 @@
 		<string>アプリ3個の制限</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>A18の範囲限定検索</string>
-		<key>A18 exploit path</key>
-		<string>A18のエクスプロイト方式</string>
-		<key>A18 interleaved search</key>
-		<string>A18のインターリーブ検索</string>
-		<key>A18 memory shaping</key>
-		<string>A18のメモリ配置調整</string>
 		<key>About</key>
 		<string>このアプリについて</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>監視モード</string>
 		<key>Switch to Fastest</key>
 		<string>「最速」に切り替える</string>
-		<key>Switch to pe_v3</key>
-		<string>pe_v3に切り替える</string>
 		<key>Switcher style</key>
 		<string>アプリスイッチャーのスタイル</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>上部のYオフセット</string>
 		<key>Traffic History</key>
 		<string>ネットワーク通信履歴</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>pe_v3エクスプロイト方式を試しますか？</string>
 		<key>Turn system services off and on</key>
 		<string>システムサービスをオン/オフ</string>
 		<key>Turning Off Location Services</key>

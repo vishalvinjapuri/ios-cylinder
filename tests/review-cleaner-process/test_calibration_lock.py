@@ -52,7 +52,7 @@ class CalibrationOwnershipTests(unittest.TestCase):
         self.assertNotIn('pm_calibration_lock_enter()', getter)
 
         bsdinfo = function(source, 'static void pm_calibrate_bsdinfo(void)')
-        self.assertLess(bsdinfo.index('if (!kexploit_krw_ready()) return;'),
+        self.assertLess(bsdinfo.index('if (!kernel_session_ready()) return;'),
                         bsdinfo.index('g_pm_bsdinfo_attempts++'))
         self.assertIn('transient outage cannot consume', bsdinfo)
 

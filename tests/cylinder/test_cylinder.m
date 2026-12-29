@@ -8,7 +8,6 @@
 #import "../../Cyanide/tweaks/cylinder.h"
 #import "../../Cyanide/tweaks/cylinder_effects.h"
 #import "../../Cyanide/tweaks/cylinder_recorder.h"
-#import "../../Cyanide/tweaks/snow.h"
 
 static int gCalls, gFailures;
 #define CHECK(ok, ...) do { if (!(ok)) { gFailures++; printf("FAIL: "); } else printf("ok:   "); printf(__VA_ARGS__); puts(""); } while (0)
@@ -148,14 +147,6 @@ static void test_changes(SBIconListView *p0)
     CHECK(left == 0 && gFolder.iconVisibilityHandling == 1 && ![gScroll.layer valueForKey:@"cylState"], "leaves nothing behind (%d)", left);
     begin(); gScroll.contentOffset = CGPointMake(1.5 * W, 0); spin(.05); CHECK(CATransform3DIsIdentity(shown(p0.subviews[4]).transform), "swipes are plain again"); gScroll.contentOffset = CGPointMake(W, 0);
 
-    printf("--- Snow\n");
-    NSUInteger before = gWindow.layer.sublayers.count;
-    gCalls = 0; CHECK(snow_apply_in_session(100) && gWindow.layer.sublayers.count == before + 1, "applies (%d remote calls)", gCalls);
-    CHECK(snow_apply_in_session(200) && gWindow.layer.sublayers.count == before + 1, "a new amount replaces it");
-    CAEmitterLayer *snow = (id)gWindow.layer.sublayers.lastObject;
-    CHECK(snow.emitterCells.count == 3 && fabs(snow.emitterCells[0].birthRate - 18 * W / 400) < .01 && snow.emitterCells[0].contents && [snow.emitterShape isEqual:@"line"], "is set up");
-    spin(9); snap(@"snow.png");
-    CHECK(snow_stop_in_session() && gWindow.layer.sublayers.count == before, "turns off");
 }
 
 static void test(void)

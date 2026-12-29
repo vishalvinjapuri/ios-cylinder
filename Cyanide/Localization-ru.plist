@@ -193,14 +193,6 @@
 		<string>Ограничение в 3 приложения</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>Поиск A18 с ограничением</string>
-		<key>A18 exploit path</key>
-		<string>Метод эксплуатации A18</string>
-		<key>A18 interleaved search</key>
-		<string>Поиск A18 с чередованием</string>
-		<key>A18 memory shaping</key>
-		<string>Настройка размещения памяти A18</string>
 		<key>About</key>
 		<string>О программе</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>Режим надзора</string>
 		<key>Switch to Fastest</key>
 		<string>Переключиться на максимальную скорость</string>
-		<key>Switch to pe_v3</key>
-		<string>Переключиться на pe_v3</string>
 		<key>Switcher style</key>
 		<string>Стиль переключателя приложений</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>Верхнее смещение по Y</string>
 		<key>Traffic History</key>
 		<string>История сетевого трафика</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>Попробовать метод эксплуатации pe_v3?</string>
 		<key>Turn system services off and on</key>
 		<string>Включение и отключение системных служб</string>
 		<key>Turning Off Location Services</key>

@@ -7,7 +7,7 @@
 static const char *gMachine, *gBuild, *gVersion;
 static uint32_t gFamily;
 static int fake_sysctlbyname(const char *name, void *out, size_t *size, void *n, size_t nl) {
-    const char *s = !strcmp(name, "hw.machine") ? gMachine : !strcmp(name, "kern.osversion") ? gBuild : NULL;
+    const char *s = !strcmp(name, "hw.machine") ? gMachine : !strcmp(name, "kern.osversion") ? gBuild : !strcmp(name, "kern.osproductversion") ? gVersion : NULL;
     if (s) {
         size_t need = strlen(s) + 1;
         if (out) { if (*size < need) return -1; memcpy(out, s, need); }
@@ -37,6 +37,7 @@ static NSString *TerminusSysctl(NSString *name) {
 #import "terminus_beta_build.h"
 #import "approval.inc" // cut out of terminus_backend.m by the test script
 bool terminus_backend_target_supported(void) {
+    if (!CyanideOSAllowed()) return false;
     return TerminusCyanideOffsetsSupported(TerminusSysctl(@"hw.machine"), TerminusSysctl(@"kern.osversion")) ||
            TerminusIsBetaBuild(gMachine, gBuild);
 }

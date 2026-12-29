@@ -6,7 +6,7 @@
 //
 
 #import "MigFilterBypassThread.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/kutils.h"
 #import "../kexploit/krw.h"
 #import "../kexploit/xpaci.h"

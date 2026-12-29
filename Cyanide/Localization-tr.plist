@@ -193,14 +193,6 @@
 		<string>3 uygulama sınırı</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>A18 sınırlı araması</string>
-		<key>A18 exploit path</key>
-		<string>A18 exploit yöntemi</string>
-		<key>A18 interleaved search</key>
-		<string>A18 dönüşümlü araması</string>
-		<key>A18 memory shaping</key>
-		<string>A18 bellek düzenleme</string>
 		<key>About</key>
 		<string>Hakkında</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>Denetim</string>
 		<key>Switch to Fastest</key>
 		<string>En Hızlı’ya geç</string>
-		<key>Switch to pe_v3</key>
-		<string>pe_v3’e geç</string>
 		<key>Switcher style</key>
 		<string>Uygulama değiştirici stili</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>Üst Y ofseti</string>
 		<key>Traffic History</key>
 		<string>Ağ trafiği geçmişi</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>pe_v3 exploit yöntemi denensin mi?</string>
 		<key>Turn system services off and on</key>
 		<string>Sistem servislerini aç/kapat</string>
 		<key>Turning Off Location Services</key>

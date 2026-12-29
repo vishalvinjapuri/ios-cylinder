@@ -193,14 +193,6 @@
 		<string>三应用限制</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>A18 有界搜索</string>
-		<key>A18 exploit path</key>
-		<string>A18 漏洞利用路径</string>
-		<key>A18 interleaved search</key>
-		<string>A18 交错搜索</string>
-		<key>A18 memory shaping</key>
-		<string>A18 内存塑造</string>
 		<key>About</key>
 		<string>关于</string>
 		<key>Access</key>
@@ -1017,8 +1009,6 @@
 		<string>监管</string>
 		<key>Switch to Fastest</key>
 		<string>切换到最快</string>
-		<key>Switch to pe_v3</key>
-		<string>切换到 pe_v3</string>
 		<key>Switcher style</key>
 		<string>切换器样式</string>
 		<key>System</key>
@@ -1053,8 +1043,6 @@
 		<string>顶部内边距</string>
 		<key>Traffic History</key>
 		<string>流量历史</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>尝试 pe_v3 漏洞路径？</string>
 		<key>Turn system services off and on</key>
 		<string>开启或关闭系统服务</string>
 		<key>Turning Off Location Services</key>

@@ -193,14 +193,6 @@
 		<string>Limite de 3 apps</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>Recherche bornée A18</string>
-		<key>A18 exploit path</key>
-		<string>Chemin d'exploit A18</string>
-		<key>A18 interleaved search</key>
-		<string>Recherche entrelacée A18</string>
-		<key>A18 memory shaping</key>
-		<string>Façonnage mémoire A18</string>
 		<key>About</key>
 		<string>À propos</string>
 		<key>Access</key>
@@ -1017,8 +1009,6 @@
 		<string>Supervision</string>
 		<key>Switch to Fastest</key>
 		<string>Passer à la plus rapide</string>
-		<key>Switch to pe_v3</key>
-		<string>Passer à pe_v3</string>
 		<key>Switcher style</key>
 		<string>Style du sélecteur</string>
 		<key>System</key>
@@ -1053,8 +1043,6 @@
 		<string>Marge supérieure</string>
 		<key>Traffic History</key>
 		<string>Historique du trafic</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>Essayer le chemin d’exploit pe_v3 ?</string>
 		<key>Turn system services off and on</key>
 		<string>Activer ou désactiver les services système</string>
 		<key>Turning Off Location Services</key>

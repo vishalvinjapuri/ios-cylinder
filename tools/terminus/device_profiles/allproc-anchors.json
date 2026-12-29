@@ -27,6 +27,14 @@
       "allproc": "0xfffffe000b79c840",
       "source": "Shared with iPhone18,2 / 24A446 (identical kernelcache, sha256 349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3)"
     },
+    "iphone18,3-24B156": {
+      "allproc": "0xfffffe000b868940",
+      "source": "Exact iPhone18,3 27.2.1 24B156 kernelcache (sha256 020d4abc0ec98649efa8bf8a1e6ee3226f6bc5292cd0602aadb377d92cd86e8f), derived by rcfinder from 24A94425; matches lara.log (kernbase 0xfffffe0007004000 + 0x4864940)"
+    },
+    "iphone18,4-24A437": {
+      "allproc": "0xfffffe000b7f8840",
+      "source": "XPF on the exact iPhone18,4 27.0 24A437 kernelcache, sha256 55e83b2d63dacd10536c62f5d45e9c53489eaf003b7f6df7477b2eb3e9a62037"
+    },
     "iphone18,4-24A446": {
       "allproc": "0xfffffe000b7f8840",
       "source": "Cheese333334/terminus-iphone-air; confirmed in proc_iterate at 0xfffffe000b159650 on the exact iPhone18,4 27.0.1 24A446 kernelcache, sha256 45a04444d76557d9c6ec7beb862d16d3cc72b98ddf48f856d58eaca05715232f"
@@ -40,8 +48,8 @@
       "source": "Fluidity PR #4; also ported by rcfinder from iPhone18,3 / 24B156 on the exact iPhone18,4 27.2.1 24B156 kernelcache, sha256 d284712467acb0d3f1b1235121078fc523eddda8db8a508d6622f1a93c359270"
     },
     "iphone16,1-24A446": {
-      "allproc": "0xfffffff00b31da48",
-      "source": "Shared with iPhone16,2 / 24A446 (identical kernelcache, sha256 71d3232aff357cf0...feea6f243); host_statistics64 data-window follower, Terminus PR #33"
+      "allproc": "0xfffffff00b364580",
+      "source": "Shared with iPhone16,2 / 24A446 (identical kernelcache, sha256 71d3232aff357cf0...feea6f243). The exact 24A435, 24A437 and 24A446 profiles all give 0xfffffff00b364580; this corrects the old PR #33 host_statistics64 follower value, which matched no exact profile and made the allproc fallback read a per-cpu allocation (issues #40 and #86)"
     },
     "iphone17,1-24A446": {
       "allproc": "0xfffffff00b790280",

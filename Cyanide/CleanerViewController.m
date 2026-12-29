@@ -7,9 +7,12 @@
 #import "CleanerViewController.h"
 #import "FBAppContainers.h"
 #import "SettingsViewController.h"
+#import "Localization/CyanideLanguage.h"
 #import "FileBrowserViewController.h"
 #import "LogTextView.h"
 #import "installer/MainTabBarController.h"
+#import "installer/CYFillBar.h"
+#import "installer/CYIconBadge.h"
 #import "kexploit/terminus_sbx.h"
 #import "kexploit/vnode.h"
 #import "utils/file_access.h"
@@ -831,7 +834,7 @@ static BOOL cleaner_intro_accepted(void)
 @property (nonatomic, copy) NSString *filter;
 @property (nonatomic, strong) UISearchController *searchCtrl;
 @property (nonatomic, strong) UIButton *cleanButton;
-@property (nonatomic, strong) UIProgressView *cleanProgress;
+@property (nonatomic, strong) CYFillBar *cleanProgress;   // in place of the button while it cleans
 // Round 53: scan cancellation. reloadData installs a fresh block per pass
 // (same __block-int pattern as performClean); viewWillDisappear and
 // backgrounding pull it. scanStale marks that a pass was cancelled or
@@ -1049,28 +1052,18 @@ static BOOL cleaner_intro_accepted(void)
 // otherwise missed the button itself.
 - (void)buildBottomBar
 {
-    UIButtonConfiguration *cfg = [UIButtonConfiguration filledButtonConfiguration];
-    cfg.baseBackgroundColor = UIColor.systemBlueColor;
-    cfg.cornerStyle = UIButtonConfigurationCornerStyleLarge;
-    cfg.contentInsets = NSDirectionalEdgeInsetsMake(10, 16, 10, 16);
-    self.cleanButton = [UIButton buttonWithConfiguration:cfg primaryAction:nil];
+    // It floats over the list, as the tab bar does.
+    self.cleanButton = [UIButton buttonWithConfiguration:CYMainButtonConfiguration(nil, YES) primaryAction:nil];
     [self.cleanButton addTarget:self action:@selector(cleanSelected:) forControlEvents:UIControlEventTouchUpInside];
-    self.cleanProgress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleBar];
-    self.cleanProgress.progressTintColor = UIColor.whiteColor;
-    self.cleanProgress.trackTintColor = [UIColor.whiteColor colorWithAlphaComponent:0.3];
+    self.cleanProgress = [CYFillBar new];
+    self.cleanProgress.title = CyanideLocalized(@"Cleaning…");
     self.cleanProgress.hidden = YES;
     self.cleanProgress.translatesAutoresizingMaskIntoConstraints = NO;
-    self.cleanProgress.userInteractionEnabled = NO;
-    [self.cleanButton addSubview:self.cleanProgress];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.cleanProgress.leadingAnchor constraintEqualToAnchor:self.cleanButton.leadingAnchor constant:16],
-        [self.cleanProgress.trailingAnchor constraintEqualToAnchor:self.cleanButton.trailingAnchor constant:-16],
-        [self.cleanProgress.bottomAnchor constraintEqualToAnchor:self.cleanButton.bottomAnchor constant:-6],
-    ]];
     self.cleanButton.translatesAutoresizingMaskIntoConstraints = NO;
     CYCleanerButtonHolder *holder = [CYCleanerButtonHolder new];
     holder.button = self.cleanButton;
     [holder addSubview:self.cleanButton];
+    [holder addSubview:self.cleanProgress];
     holder.translatesAutoresizingMaskIntoConstraints = NO;
     self.cleanButtonWidth = [holder.widthAnchor constraintEqualToConstant:320];
     [NSLayoutConstraint activateConstraints:@[
@@ -1078,14 +1071,22 @@ static BOOL cleaner_intro_accepted(void)
         [self.cleanButton.trailingAnchor constraintEqualToAnchor:holder.trailingAnchor],
         [self.cleanButton.topAnchor constraintEqualToAnchor:holder.topAnchor],
         [self.cleanButton.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor],
+        [self.cleanProgress.leadingAnchor constraintEqualToAnchor:holder.leadingAnchor],
+        [self.cleanProgress.trailingAnchor constraintEqualToAnchor:holder.trailingAnchor],
+        [self.cleanProgress.topAnchor constraintEqualToAnchor:holder.topAnchor],
+        [self.cleanProgress.bottomAnchor constraintEqualToAnchor:holder.bottomAnchor],
         self.cleanButtonWidth,
+        [holder.heightAnchor constraintEqualToConstant:kCYMainButtonHeight],
     ]];
     // The real width is applied in viewDidLayoutSubviews from the view's
     // bounds, so rotation and split-view resize the bar instead of leaving
     // it at whatever UIScreen.mainScreen reported at load time.
     UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
                                                                           target:nil action:nil];
-    self.toolbarItems = @[ flex, [[UIBarButtonItem alloc] initWithCustomView:holder], flex ];
+    UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithCustomView:holder];
+    // The button is glass itself; the toolbar's own around it made two shapes.
+    if (@available(iOS 26.0, *)) item.hidesSharedBackground = YES;
+    self.toolbarItems = @[ flex, item, flex ];
 }
 
 #pragma mark Data views
@@ -1204,13 +1205,13 @@ static BOOL cleaner_intro_accepted(void)
     BOOL enabled = !self.loading && !self.cleaning && self.accessReady && count > 0 &&
                    !selectedAppsNeedProcessList;
     UIButtonConfiguration *cfg = self.cleanButton.configuration;
-    if (self.cleaning) cfg.title = @"Cleaning…";
-    else if (count > 0)
-        cfg.title = [NSString stringWithFormat:@"Clean Selected · %@", cleaner_bytes([self selectedBytes])];
-    else cfg.title = @"Select Items to Clean";
+    if (count > 0)
+        cfg.title = CyanideLocalized([NSString stringWithFormat:@"Clean Selected · %@", cleaner_bytes([self selectedBytes])]);
+    else cfg.title = CyanideLocalized(@"Select Items to Clean");
     self.cleanButton.configuration = cfg;
     self.cleanButton.enabled = enabled;
     self.cleanProgress.hidden = !self.cleaning;
+    self.cleanButton.hidden = self.cleaning;
 
     // ⋯ menu: sorting, select all, folder review.
     __weak typeof(self) weakSelf = self;
@@ -1921,7 +1922,7 @@ static unsigned long long cleaner_clear_crash_logs_terminus(NSUInteger *removed,
     if (self.cleaning) return;
     self.cleaning = YES;
     self.resultText = nil;
-    self.cleanProgress.progress = 0;
+    [self.cleanProgress setProgress:0 animated:NO];
     [self updateControls];
     [self.tableView reloadData];
 
@@ -2231,9 +2232,28 @@ static unsigned long long cleaner_clear_crash_logs_terminus(NSUInteger *removed,
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section
 {
-    if (section == CYCleanerSectionSkipped)
-        return [self itemsInSection:section].count ? 40 : CGFLOAT_MIN;
-    return UITableViewAutomaticDimension;
+    if ([self sectionIsEmpty:section]) return CGFLOAT_MIN;
+    return section == CYCleanerSectionSkipped ? 40 : UITableViewAutomaticDimension;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section
+{
+    return [self sectionIsEmpty:section] ? CGFLOAT_MIN : UITableViewAutomaticDimension;
+}
+
+// Without a view of its own a footer keeps its 17 pt, whatever its height.
+- (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section
+{
+    return [self sectionIsEmpty:section] ? [UIView new] : nil;
+}
+
+// Such a section takes no room: the gaps of four of them left App Caches
+// alone in the middle of the screen.
+- (BOOL)sectionIsEmpty:(NSInteger)section
+{
+    if (section == CYCleanerSectionSummary) return NO;
+    if (section == CYCleanerSectionWQFiles) return !cleaner_system_only();
+    return ![self itemsInSection:section].count;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
@@ -2312,8 +2332,8 @@ static unsigned long long cleaner_clear_crash_logs_terminus(NSUInteger *removed,
         cell.captionLabel.text = cleaner_title();
         cell.totalLabel.text = @"—";
         cell.bar.progress = 0;
-        cell.statusLabel.text = self.accessMessage ?: (cleaner_intro_accepted() ? @"Filesystem access is not available."
-                                                                                : @"Read the note first; nothing is scanned until then.");
+        cell.statusLabel.text = self.accessMessage ? self.accessMessage : cleaner_intro_accepted() ? @"Filesystem access is not available."
+                                                       : @"Read the note first; nothing is scanned until then.";
         return;
     }
     cell.captionLabel.text = @"Reclaimable";

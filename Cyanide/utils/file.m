@@ -11,7 +11,7 @@
 #include "vnode.h"
 #include "kutils.h"
 #include "xpaci.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 
 #include <unistd.h>
 #include <stdlib.h>

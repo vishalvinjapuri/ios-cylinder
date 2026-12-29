@@ -101,6 +101,30 @@ UIView *CYSectionHeaderView(NSString *title)
     return container;
 }
 
+const CGFloat kCYMainButtonHeight = 50.0;
+
+UIColor *CYMainButtonTextColor(void)
+{
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.blackColor : UIColor.whiteColor;
+    }];
+}
+
+UIButtonConfiguration *CYMainButtonConfiguration(NSString *title, BOOL floating)
+{
+    UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+    if (@available(iOS 26.0, *)) if (floating) config = [UIButtonConfiguration prominentGlassButtonConfiguration];
+    config.title = title;
+    config.baseForegroundColor = CYMainButtonTextColor();
+    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    config.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *attrs = [incoming mutableCopy];
+        attrs[NSFontAttributeName] = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+        return attrs;
+    };
+    return config;
+}
+
 @implementation CYNavigationBar {
     BOOL _cyCapturedDefaultMargins;
     NSDirectionalEdgeInsets _cyDefaultMargins;

@@ -1640,12 +1640,15 @@ bool TerminusA13LegacyNeedsRestart(void) {
            rc_session_unsafe();
 }
 
-bool TerminusA13LegacySessionStart(NSString **error) {
+bool TerminusA13LegacySessionStartForProcess(NSString *processName,
+                                             NSString **error) {
     if (gTerminusLegacyActive) return true;
     if (!TerminusA13LegacySessionSupported()) {
         if (error) *error = @"A13 Legacy RemoteCall is not available";
         return false;
     }
+    const char *wanted = processName.length ? processName.UTF8String : "SpringBoard";
+    const BOOL isSpringBoard = strcmp(wanted, "SpringBoard") == 0;
     NSString *layoutError = nil;
     if (!RCDemoResolveTarget(&layoutError)) {
         if (error) *error = layoutError ?: @"live RemoteCall layout failed";
@@ -1657,28 +1660,37 @@ bool TerminusA13LegacySessionStart(NSString **error) {
         return false;
     }
     const RCDemoLayout *layout = RCDemoCurrentLayout();
-    pid_t pid = RCDemoPIDForName("SpringBoard");
+    pid_t pid = RCDemoPIDForName(wanted);
     if (pid <= 1) {
-        if (error) *error = @"SpringBoard process was not found";
+        if (error) *error = [NSString stringWithFormat:@"%s process was not found", wanted];
         return false;
     }
     uint64_t proc = 0, task = 0;
     NSString *resolveError = nil;
     if (!RCDemoResolveProcByPID(pid, &proc, &resolveError) ||
         !RCDemoResolveTaskForProc(proc, &task, &resolveError)) {
-        if (error) *error = resolveError ?: @"SpringBoard task lookup failed";
+        if (error) *error = resolveError ?:
+            [NSString stringWithFormat:@"%s task lookup failed", wanted];
         return false;
     }
     uint64_t threads[16] = {0};
     int count = rc_task_threads2(task, threads, 16);
-    if (count < 2 || !threads[1]) {
-        if (error) *error = @"SpringBoard has no non-main thread";
+    if (isSpringBoard) {
+        if (count < 2 || !threads[1]) {
+            if (error) *error = @"SpringBoard has no non-main thread";
+            return false;
+        }
+    } else if (count < 1 || !threads[0]) {
+        if (error) *error = [NSString stringWithFormat:@"%s has no target thread", wanted];
         return false;
     }
     uint64_t targetThread = threads[1];
+    if (!isSpringBoard && (count < 2 || !targetThread)) {
+        targetThread = threads[0];
+    }
     uint64_t targetTro = rc_tro_of(targetThread);
     if (!targetTro) {
-        if (error) *error = @"SpringBoard thread_ro lookup failed";
+        if (error) *error = [NSString stringWithFormat:@"%s thread_ro lookup failed", wanted];
         return false;
     }
     uint64_t originalFlags = 0;
@@ -1689,7 +1701,7 @@ bool TerminusA13LegacySessionStart(NSString **error) {
     }
     uint64_t vmMap = task_get_vm_map(task);
     if (!vmMap) {
-        if (error) *error = @"SpringBoard VM map lookup failed";
+        if (error) *error = [NSString stringWithFormat:@"%s VM map lookup failed", wanted];
         return false;
     }
     if (!TerminusLegacyBulkBegin(&resolveError)) {
@@ -1734,12 +1746,16 @@ bool TerminusA13LegacySessionStart(NSString **error) {
     gTerminusLegacyPID = pid;
     gTerminusLegacyGeneration++;
     gTerminusLegacyActive = YES;
-    printf("[A13 LEGACY] session ready pid=%u task=%#llx vm_map=%#llx "
-           "thread=%#llx calls=%s\n", pid, task, vmMap, targetThread,
+    printf("[A13 LEGACY] session ready target=%s pid=%u task=%#llx vm_map=%#llx "
+           "thread=%#llx calls=%s\n", wanted, pid, task, vmMap, targetThread,
            steadySocket ? "socket" : "ane");
     gTerminusLegacyUnsafe = NO;
     gTerminusLegacyActionClearFailed = NO;
     return true;
+}
+
+bool TerminusA13LegacySessionStart(NSString **error) {
+    return TerminusA13LegacySessionStartForProcess(@"SpringBoard", error);
 }
 
 void TerminusA13LegacySessionStop(void) {

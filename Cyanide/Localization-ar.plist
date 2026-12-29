@@ -193,14 +193,6 @@
 		<string>حدّ ٣ تطبيقات</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>بحث A18 محدود النطاق</string>
-		<key>A18 exploit path</key>
-		<string>طريقة استغلال A18</string>
-		<key>A18 interleaved search</key>
-		<string>بحث A18 بالتناوب</string>
-		<key>A18 memory shaping</key>
-		<string>ضبط توزيع ذاكرة A18</string>
 		<key>About</key>
 		<string>حول</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>الإشراف</string>
 		<key>Switch to Fastest</key>
 		<string>التبديل إلى السرعة القصوى</string>
-		<key>Switch to pe_v3</key>
-		<string>التبديل إلى pe_v3</string>
 		<key>Switcher style</key>
 		<string>نمط مبدّل التطبيقات</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>إزاحة Y العلوية</string>
 		<key>Traffic History</key>
 		<string>سجل حركة الشبكة</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>هل تريد تجربة طريقة الاستغلال pe_v3؟</string>
 		<key>Turn system services off and on</key>
 		<string>تشغيل خدمات النظام وإيقافها</string>
 		<key>Turning Off Location Services</key>

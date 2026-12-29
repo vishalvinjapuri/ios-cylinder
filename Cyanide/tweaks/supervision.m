@@ -8,6 +8,7 @@
 #import "../LogTextView.h"
 #import "../kexploit/vnode.h"
 #import "../kexploit/terminus_backend.h"
+#import "../kexploit/terminus_sbx.h"
 #import "../utils/sandbox.h"
 #import <Foundation/Foundation.h>
 #import <errno.h>
@@ -203,6 +204,17 @@ static bool sup_write_plist(NSDictionary *plist, NSPropertyListFormat format)
     NSString *path = sup_plist_path();
     NSString *temp = [kSupDir stringByAppendingPathComponent:kSupTempName];
 
+    // iOS 27: the /private/var token doesn't cover system group containers. Ask
+    // for this folder, which covers the plist and the temp file in it.
+    if (terminus_backend_target_supported() &&
+        sandbox_check(getpid(), "file-write-data", SANDBOX_FILTER_PATH | SANDBOX_CHECK_NO_REPORT,
+                      path.fileSystemRepresentation) != 0) {
+        NSString *grantError = nil;
+        bool granted = terminus_sbx_grant_path(dir, &grantError);
+        log_user("[SUPERVISION] access to the profiles folder: granted=%d%s%s\n", granted,
+                 grantError ? " " : "", grantError ? grantError.UTF8String : "");
+    }
+
     struct stat dirStat = {0};
     if (stat(dir, &dirStat) != 0) {
         printf("[SUPERVISION] stat folder failed errno=%d\n", errno);
@@ -213,9 +225,9 @@ static bool sup_write_plist(NSDictionary *plist, NSPropertyListFormat format)
     mode_t finalMode = existed ? (fileStat.st_mode & 07777) : 0644;
     uid_t finalUid = existed ? fileStat.st_uid : dirStat.st_uid;
     gid_t finalGid = existed ? fileStat.st_gid : dirStat.st_gid;
-    printf("[SUPERVISION] folder uid=%u gid=%u mode=%o; file existed=%d uid=%u gid=%u mode=%o\n",
-           dirStat.st_uid, dirStat.st_gid, dirStat.st_mode & 07777,
-           existed, finalUid, finalGid, finalMode);
+    printf("[SUPERVISION] folder uid=%u gid=%u mode=%o flags=%#x; file existed=%d uid=%u gid=%u mode=%o flags=%#x\n",
+           dirStat.st_uid, dirStat.st_gid, dirStat.st_mode & 07777, dirStat.st_flags,
+           existed, finalUid, finalGid, finalMode, existed ? fileStat.st_flags : 0);
 
     bool widened = false;
     if (access(dir, W_OK | X_OK) != 0) {
@@ -230,8 +242,29 @@ static bool sup_write_plist(NSDictionary *plist, NSPropertyListFormat format)
         widened = true;
     }
 
+    // An immutable/append file or folder returns EPERM for open, rename and
+    // even owned writes, regardless of the mode and owner. The plist itself
+    // is normally mobile-owned, so its flags can be cleared here. A folder
+    // owned by nobody/root can't be unlocked with lchflags; report its flags
+    // so the sandbox probe below is not the only clue in a log.
+    unsigned int dirLockFlags = 0, fileLockFlags = 0;
+    if (dirStat.st_flags & cy_lock_flags_mask()) {
+        if (!cy_clear_lock_flags(dir, &dirLockFlags)) {
+            log_user("[SUPERVISION] could not clear folder lock flags %#x (owner %u) errno=%d\n",
+                     dirLockFlags, dirStat.st_uid, errno);
+        }
+    }
+    if (existed && !cy_clear_lock_flags(path.fileSystemRepresentation, &fileLockFlags)) {
+        log_user("[SUPERVISION] could not clear file lock flags %#x errno=%d\n",
+                 fileLockFlags, errno);
+    }
+
     if (existed && terminus_backend_is_active()) {
         if (sup_write_plist_inplace(plist, path, finalMode, finalUid, finalGid)) {
+            if (fileLockFlags)
+                (void)cy_restore_lock_flags(path.fileSystemRepresentation, fileLockFlags);
+            if (dirLockFlags)
+                (void)cy_restore_lock_flags(dir, dirLockFlags);
             if (widened && !sup_restore_dir_mode(dirStat.st_mode)) return false;
             return true;
         }
@@ -286,6 +319,10 @@ static bool sup_write_plist(NSDictionary *plist, NSPropertyListFormat format)
 
     if (fd >= 0) close(fd);
     if (!ok) unlink(temp.fileSystemRepresentation);
+    if (existed && fileLockFlags)
+        (void)cy_restore_lock_flags(path.fileSystemRepresentation, fileLockFlags);
+    if (dirLockFlags)
+        (void)cy_restore_lock_flags(dir, dirLockFlags);
     // A folder left world-writable is a failure even if the rename landed.
     if (widened && !sup_restore_dir_mode(dirStat.st_mode)) ok = false;
     return ok;

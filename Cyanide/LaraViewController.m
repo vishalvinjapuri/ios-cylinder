@@ -8,6 +8,7 @@
 //
 
 #import "LaraViewController.h"
+#import "AppDecryptProgressViewController.h"
 #import "utils/file_access.h"
 #import "kexploit/terminus_sbx.h"
 #import "SettingsViewController.h"
@@ -38,7 +39,6 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *prefStates;   // index -> 0/1
 @property (nonatomic, copy) NSArray<NSDictionary *> *jitApps;   // nil until listed (JIT / app limit / cards)
 @property (nonatomic, strong) NSDictionary *pickingCard;          // card whose image is being picked
-@property (nonatomic, strong) UIProgressView *progressBar;        // under the navigation bar while decrypting
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *sbConfig;   // SpringBoard Tools choices
 @property (nonatomic, copy) NSArray<NSString *> *fonts;          // Font Overwrite: imported fonts
 @end
@@ -163,13 +163,16 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     self.status = @"Looking for apps…";
     [self.tableView reloadData];
     __weak typeof(self) weakSelf = self;
-    if ((self.tool == LaraToolAppLimit || self.tool == LaraToolJIT) && file_access_applies()) {
+    if ((self.tool == LaraToolAppLimit || self.tool == LaraToolJIT ||
+         self.tool == LaraToolDecrypt) && file_access_applies()) {
         // App bundles live under /var/containers/Bundle/Application, outside
         // hotd0g's mobile-folder roots. Terminus root tokens lift the sandbox
         // for the listing (and for mark removal in settings_root_remove_xattr).
+        // The same is true for App Decrypt: it reads App Store bundles there.
         BOOL isLimit = (self.tool == LaraToolAppLimit);
-        const char *tag = isLimit ? "AppLimit" : "JIT";
-        NSString *toolName = isLimit ? @"3-App Limit" : @"JIT Enabler";
+        BOOL isDecrypt = (self.tool == LaraToolDecrypt);
+        const char *tag = isDecrypt ? "Decrypt" : isLimit ? "AppLimit" : "JIT";
+        NSString *toolName = isDecrypt ? @"App Decrypt" : isLimit ? @"3-App Limit" : @"JIT Enabler";
         settings_kernel_file_tool_async(tag, NO, ^BOOL(NSString **message) {
             NSString *sbxErr = nil;
             if (!terminus_sbx_escape(&sbxErr)) {
@@ -179,7 +182,9 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 return NO;
             }
             NSString *listErr = nil;
-            NSArray *apps = isLimit ? lara_sideloaded_apps(&listErr) : lara_jit_candidate_apps();
+            NSArray *apps = isDecrypt ? app_decrypt_store_apps()
+                          : isLimit ? lara_sideloaded_apps(&listErr)
+                          : lara_jit_candidate_apps();
             if (!apps) {
                 log_user("[LARA] %s listing failed: %s\n",
                          toolName.UTF8String, (listErr ?: @"unknown").UTF8String);
@@ -203,8 +208,9 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 settings_tool_needs_exploit(me, me.tableView, toolName, ^{ [weakSelf listJITApps]; });
                 return;
             }
-            NSString *emptyMsg = isLimit
-                ? @"No sideloaded apps found."
+            NSString *emptyMsg = isDecrypt
+                ? @"No App Store apps found."
+                : isLimit ? @"No sideloaded apps found."
                 : @"No app here can get JIT. It only works for apps installed with a development profile (get-task-allow), e.g. sideloaded with a developer certificate.";
             me.status = ok ? (me.jitApps.count ? nil : emptyMsg)
                            : (message ?: @"The app list could not be read.");
@@ -233,6 +239,16 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
                 if (!me) return;
                 me.busy = NO;
                 me.jitApps = cards ?: @[];
+                if (!opened && !terminus_sbx_is_escaped()) {
+                    // Hotd0g failed and no Terminus session is live: offer a
+                    // run as the last resort, then retry with its root tokens.
+                    me.status = kSettingsNoKernelAccessHint;
+                    [me.tableView reloadData];
+                    settings_tool_needs_exploit(me, me.tableView, @"Wallet Card Art", ^{
+                        [weakSelf listJITApps];
+                    });
+                    return;
+                }
                 me.status = cards ? (cards.count ? nil : @"No cards found in Wallet.")
                                   : (listErr ?: error ?: @"Could not read Wallet cards.");
                 [me.tableView reloadData];
@@ -853,31 +869,36 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
 - (void)decrypt:(NSDictionary *)app customBundleID:(NSString *)customBundleID
 {
     if (self.busy) return;
+    __weak typeof(self) weakSelf = self;
+    void (^askForAccess)(void) = ^{
+        typeof(self) me = weakSelf;
+        if (!me) return;
+        me.status = kSettingsNoKernelAccessHint;
+        [me.tableView reloadData];
+        settings_tool_needs_exploit(me, me.tableView, @"App Decrypt", ^{ [weakSelf decrypt:app customBundleID:customBundleID]; });
+    };
+    // Ask before the progress sheet comes up, not on top of it.
+    if (file_access_applies() && !settings_kernel_access_available()) { askForAccess(); return; }
     self.busy = YES;
     self.status = [NSString stringWithFormat:@"Decrypting %@…", app[@"name"]];
-    // Show the progress where it's visible (the footer is below the list).
-    self.navigationItem.prompt = self.status;
-    [self showProgressBar];
     [self.tableView reloadData];
+    AppDecryptProgressViewController *sheet = [[AppDecryptProgressViewController alloc] initWithAppName:app[@"name"] icon:app[@"icon"]];
+    [self presentViewController:sheet animated:YES completion:nil];
     // A large app takes a while: keep going for a bit if Cyanide is backgrounded.
     __block UIBackgroundTaskIdentifier bg = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"Decrypt" expirationHandler:^{
         [UIApplication.sharedApplication endBackgroundTask:bg];
         bg = UIBackgroundTaskInvalid;
     }];
-    __weak typeof(self) weakSelf = self;
     __block NSString *ipa = nil, *error = nil;
     __block CFAbsoluteTime lastUI = 0;
-    void (^progress)(NSString *, double) = ^(NSString *step, double fraction) {
+    __block AppDecryptPhase lastPhase = AppDecryptPhaseConnect;
+    void (^progress)(AppDecryptPhase, NSString *, double) = ^(AppDecryptPhase phase, NSString *detail, double fraction) {
         CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        if (now - lastUI < 0.25 && fraction < 1) return;   // don't flood the main queue
+        // Don't flood the main queue, but never swallow a new step.
+        if (now - lastUI < 0.1 && phase == lastPhase) return;
         lastUI = now;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            weakSelf.status = [NSString stringWithFormat:@"%@ — %.0f %%", step, fraction * 100];
-            weakSelf.navigationItem.prompt = [NSString stringWithFormat:@"%.0f %% · %@", fraction * 100, step];
-            // Never backwards: retries restart a step at a lower fraction.
-            UIProgressView *bar = weakSelf.progressBar;
-            if (fraction > bar.progress) [bar setProgress:(float)fraction animated:YES];
-        });
+        lastPhase = phase;
+        dispatch_async(dispatch_get_main_queue(), ^{ [sheet showPhase:phase detail:detail fraction:fraction]; });
     };
     // Inside a SpringBoard session: when iOS won't decrypt in Cyanide,
     // SpringBoard does it (same kernel-access rules as the other tools).
@@ -887,68 +908,23 @@ static const NSInteger kLaraHUDModeCount = sizeof(kLaraHUDModes) / sizeof(kLaraH
     }, ^(BOOL ok, NSString *message) {
         if (bg != UIBackgroundTaskInvalid) { [UIApplication.sharedApplication endBackgroundTask:bg]; bg = UIBackgroundTaskInvalid; }
         typeof(self) me = weakSelf;
-        if (!me) return;
         me.busy = NO;
-        me.navigationItem.prompt = nil;
-        [me.progressBar removeFromSuperview];
-        me.progressBar = nil;
         if ([message isEqualToString:kSettingsFullExploitRequiredMessage]) {
-            me.status = kSettingsNoKernelAccessHint;
-            [me.tableView reloadData];
-            settings_tool_needs_exploit(me, me.tableView, @"App Decrypt", ^{ [weakSelf decrypt:app customBundleID:customBundleID]; });
+            [sheet dismissViewControllerAnimated:YES completion:askForAccess];
             return;
         }
         NSString *failure = error ?: message ?: @"Decryption failed. Check the log.";
         me.status = ipa ? [NSString stringWithFormat:@"Saved %@.", ipa.lastPathComponent] : failure;
         [me.tableView reloadData];
-        if (!me.view.window) return;
-        // An alert, not just the footer: that is below the whole app list.
-        UIAlertController *ac = [UIAlertController
-            alertControllerWithTitle:ipa ? @"IPA Ready" : @"Decryption Failed"
-                             message:ipa ? [NSString stringWithFormat:@"%@ is saved in Decrypted IPAs.%@%@", ipa.lastPathComponent,
-                                            customBundleID.length ? [NSString stringWithFormat:@"\n\nCustom bundle ID: %@. Re-sign the IPA with a profile for that ID before installing.", customBundleID] : @"",
-                                            error.length ? [@"\n\n" stringByAppendingString:error] : @""] : failure
-                      preferredStyle:UIAlertControllerStyleAlert];
-        if (ipa) {
-            NSString *path = ipa;
-            [ac addAction:[UIAlertAction actionWithTitle:@"Share…" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-                typeof(self) me2 = weakSelf;
-                UITableViewCell *cell = [me2.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
-                if (me2) filebrowser_share_file(me2, path, NO, nil, cell, nil);
-            }]];
-        }
-        [ac addAction:[UIAlertAction actionWithTitle:ipa ? @"Done" : @"OK" style:UIAlertActionStyleCancel handler:nil]];
-        [me presentViewController:ac animated:YES completion:nil];
+        if (!ipa) { [sheet failWithMessage:failure]; return; }
+        NSString *path = ipa;
+        NSString *summary = [NSString stringWithFormat:@"%@ is saved in Decrypted IPAs.%@%@", ipa.lastPathComponent,
+                             customBundleID.length ? [NSString stringWithFormat:@"\n\nCustom bundle ID: %@. Re-sign the IPA with a profile for that ID before installing.", customBundleID] : @"",
+                             error.length ? [@"\n\n" stringByAppendingString:error] : @""];
+        [sheet finishWithMessage:summary onShare:^(UIViewController *presenter, UIView *source) {
+            filebrowser_share_file(presenter, path, NO, nil, source, nil);
+        }];
     });
-}
-
-- (void)showProgressBar
-{
-    [self.progressBar removeFromSuperview];
-    UINavigationBar *navBar = self.navigationController.navigationBar;
-    if (!navBar) return;
-    UIProgressView *bar = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleBar];
-    bar.translatesAutoresizingMaskIntoConstraints = NO;
-    [navBar addSubview:bar];
-    [NSLayoutConstraint activateConstraints:@[
-        [bar.leadingAnchor constraintEqualToAnchor:navBar.leadingAnchor],
-        [bar.trailingAnchor constraintEqualToAnchor:navBar.trailingAnchor],
-        [bar.bottomAnchor constraintEqualToAnchor:navBar.bottomAnchor],
-    ]];
-    self.progressBar = bar;
-}
-
-- (void)viewWillDisappear:(BOOL)animated
-{
-    [super viewWillDisappear:animated];
-    // The bar lives on the shared navigation bar: don't leave it on other screens.
-    self.progressBar.hidden = YES;
-}
-
-- (void)viewWillAppear:(BOOL)animated
-{
-    [super viewWillAppear:animated];
-    self.progressBar.hidden = NO;
 }
 
 #pragma mark Wallet card art

@@ -20,7 +20,7 @@ assert "uuids = systemOnly ? @[]" in scan
 assert "if (!systemOnly) active = settings_active_process_names();" in scan
 
 # Folders can't be added to a cleaner that wouldn't show them.
-assert "if (file_access_applies()) return nil;" in body(browser, "- (NSString *)cleanerRelativePathFor:")
+assert "if (fb_ios27_or_later()) return nil;" in body(browser, "- (NSString *)cleanerRelativePathFor:")
 
 # Accepting the app-cache explanation doesn't count for the system one.
 assert cleaner.count("cleaner_intro_key()]") == 2
@@ -34,7 +34,8 @@ assert menu.index("CYCleanerSectionWQFiles") < menu.index("itemsInSection:")
 
 # Both screens link to the project.
 assert '"https://github.com/kolbicz/WQFiles"' in (APP / "utils/file_access.h").read_text()
-assert "kWQFilesURL" in cleaner and "kWQFilesURL" in browser
+assert "kWQFilesURL" in cleaner
+assert "kWQFilesURL" not in browser   # the File Browser no longer uses hotd0g
 # The crash logs need root access: ordinary file access must not count as
 # ready, or the scan finds nothing and never asks to run Terminus.
 assert "cleaner_system_only() ? terminus_sbx_is_escaped() : settings_filesystem_access_available()" in \

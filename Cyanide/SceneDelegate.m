@@ -1221,6 +1221,7 @@ static const double kQuietMinPhase = 0.35;   // a phase stays readable at least 
 - (void)sceneWillResignActive:(UIScene *)scene {
     cyanide_launch_trace("sceneWillResignActive");
     scene_note_idle_active_end();
+    settings_application_will_resign_active();
     // Called when the scene will move from an active state to an inactive state.
     // This may occur due to temporary interruptions (ex. an incoming phone call).
     //

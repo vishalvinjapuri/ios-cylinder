@@ -193,14 +193,6 @@
 		<string>จำกัด 3 แอป</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>การค้นหาแบบจำกัดขอบเขตของ A18</string>
-		<key>A18 exploit path</key>
-		<string>วิธีใช้ Exploit สำหรับ A18</string>
-		<key>A18 interleaved search</key>
-		<string>การค้นหาแบบสลับของ A18</string>
-		<key>A18 memory shaping</key>
-		<string>การปรับการจัดวางหน่วยความจำของ A18</string>
 		<key>About</key>
 		<string>เกี่ยวกับ</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>การควบคุมดูแล</string>
 		<key>Switch to Fastest</key>
 		<string>เปลี่ยนเป็นเร็วที่สุด</string>
-		<key>Switch to pe_v3</key>
-		<string>เปลี่ยนเป็น pe_v3</string>
 		<key>Switcher style</key>
 		<string>สไตล์ตัวสลับแอป</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>ออฟเซ็ต Y ด้านบน</string>
 		<key>Traffic History</key>
 		<string>ประวัติการรับส่งข้อมูล</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>ลองใช้วิธี Exploit pe_v3 หรือไม่</string>
 		<key>Turn system services off and on</key>
 		<string>เปิด/ปิดบริการระบบ</string>
 		<key>Turning Off Location Services</key>

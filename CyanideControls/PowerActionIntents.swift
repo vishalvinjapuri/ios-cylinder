@@ -57,7 +57,8 @@ struct UnlockCarPlayIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         try await CyanideLocationRequest.runURL("cyanide://carplay",
-                                                timeoutMessage: "CarPlay is taking longer than expected.")
+                                                timeoutMessage: "CarPlay is taking longer than expected.",
+                                                timeout: 120)
         return .result()
     }
 }

@@ -193,14 +193,6 @@
 		<string>앱 3개 제한</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>A18 제한 범위 검색</string>
-		<key>A18 exploit path</key>
-		<string>A18 익스플로잇 방식</string>
-		<key>A18 interleaved search</key>
-		<string>A18 인터리브 검색</string>
-		<key>A18 memory shaping</key>
-		<string>A18 메모리 배치 조정</string>
 		<key>About</key>
 		<string>정보</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>감독 모드</string>
 		<key>Switch to Fastest</key>
 		<string>‘가장 빠름’으로 전환</string>
-		<key>Switch to pe_v3</key>
-		<string>pe_v3로 전환</string>
 		<key>Switcher style</key>
 		<string>앱 전환기 스타일</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>상단 Y 오프셋</string>
 		<key>Traffic History</key>
 		<string>네트워크 트래픽 기록</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>pe_v3 익스플로잇 방식을 사용해 볼까요?</string>
 		<key>Turn system services off and on</key>
 		<string>시스템 서비스 켜기/끄기</string>
 		<key>Turning Off Location Services</key>

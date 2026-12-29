@@ -16,7 +16,6 @@
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/QuickLoader.h"
 #import "../ios27_availability.h"
-#import "MainTabBarController.h"
 
 @interface Package ()
 @property (nonatomic, readwrite, copy) NSString *symbolName;
@@ -340,6 +339,9 @@ static UIColor *category_color(NSString *cat)
 @property (nonatomic, copy) NSArray<NSString *> *urls;
 @property (nonatomic, copy) NSArray<NSString *> *categories;
 @property (nonatomic, copy) NSDictionary<NSString *, NSArray<Package *> *> *packagesByCategory;
+@property (nonatomic, strong) UIBarButtonItem *addButton;
+@property (nonatomic, strong) UIBarButtonItem *refreshButton;
+@property (nonatomic, strong) UIBarButtonItem *refreshingItem;
 @end
 
 @implementation SourcesViewController
@@ -354,13 +356,17 @@ static UIColor *category_color(NSString *cat)
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 72.0;
 
-    UIBarButtonItem *add = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
-                                                                         target:self
-                                                                         action:@selector(addSource)];
-    UIBarButtonItem *refresh = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh
-                                                                             target:self
-                                                                             action:@selector(refreshAll)];
-    self.navigationItem.rightBarButtonItems = @[add, refresh];
+    self.addButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
+                                                                   target:self
+                                                                   action:@selector(addSource)];
+    self.refreshButton = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh
+                                                                       target:self
+                                                                       action:@selector(refreshAll)];
+    UIActivityIndicatorView *spinner =
+        [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    spinner.accessibilityLabel = CyanideLocalized(@"Refreshing sources…");
+    [spinner startAnimating];
+    self.refreshingItem = [[UIBarButtonItem alloc] initWithCustomView:spinner];
 
     UIRefreshControl *rc = [[UIRefreshControl alloc] init];
     [rc addTarget:self action:@selector(pullToRefresh) forControlEvents:UIControlEventValueChanged];
@@ -409,10 +415,16 @@ static UIColor *category_color(NSString *cat)
 
 - (void)pullToRefresh
 {
-    [self.refreshControl endRefreshing];
-    MainTabBarController *tab = (MainTabBarController *)self.tabBarController;
-    if ([tab respondsToSelector:@selector(showRefreshBanner)]) [tab showRefreshBanner];
     [self refreshAllSourcesReportingErrors];
+}
+
+// A refresh turns the button into a spinner, also one that started by itself.
+// Pulling the list down has its own.
+- (void)updateRefreshButton
+{
+    BOOL spins = repotweaks_refreshing_all_sources() && !self.refreshControl.refreshing;
+    NSArray<UIBarButtonItem *> *items = @[self.addButton, spins ? self.refreshingItem : self.refreshButton];
+    if (![self.navigationItem.rightBarButtonItems isEqualToArray:items]) self.navigationItem.rightBarButtonItems = items;
 }
 
 - (void)sourcesDidRefresh:(NSNotification *)note
@@ -432,6 +444,7 @@ static UIColor *category_color(NSString *cat)
     self.urls = sources_urls();
     [self refreshCategories];
     [self.tableView reloadData];
+    [self updateRefreshButton];
 }
 
 - (void)refreshCategories
@@ -563,21 +576,23 @@ static UIColor *category_color(NSString *cat)
     NSArray<NSString *> *urls = sources_urls();
     if (urls.count == 0) return;
 
-    MainTabBarController *tab = (MainTabBarController *)self.tabBarController;
-    if ([tab respondsToSelector:@selector(showRefreshBanner)]) [tab showRefreshBanner];
     [self refreshAllSourcesReportingErrors];
 }
 
-// Only a refresh the user asked for reports per-source errors; the
-// background refresh at launch shows the banner and nothing else.
+// Only a refresh the user asked for reports errors in an alert; after the
+// background refresh the list marks the sources that failed.
 - (void)refreshAllSourcesReportingErrors
 {
     __weak typeof(self) weakSelf = self;
     repotweaks_refresh_all_sources(^(RepoTweaksRefreshStatus status, NSArray<NSString *> *messages) {
-        if (status != RepoTweaksRefreshStatusSuccess && messages.count > 0) {
+        [weakSelf.refreshControl endRefreshing];
+        [weakSelf updateRefreshButton];
+        BOOL inFront = weakSelf.viewIfLoaded.window && !weakSelf.presentedViewController && !weakSelf.tabBarController.presentedViewController;
+        if (inFront && status != RepoTweaksRefreshStatusSuccess && messages.count > 0) {
             [weakSelf presentError:[messages componentsJoinedByString:@"\n"]];
         }
     });
+    [self updateRefreshButton];
 }
 
 - (void)presentError:(NSString *)message
@@ -698,6 +713,10 @@ static UIColor *category_color(NSString *cat)
     config.secondaryTextProperties.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightRegular];
     config.secondaryTextProperties.color = updates > 0 ? UIColor.systemBlueColor : [UIColor.labelColor colorWithAlphaComponent:0.55];
     config.textToSecondaryTextVerticalPadding = 2.0;
+    if (repotweaks_last_refresh_failed(url)) {
+        config.secondaryText = [detail stringByAppendingFormat:@" · %@", CyanideLocalized(@"Source refresh failed")];
+        config.secondaryTextProperties.color = UIColor.systemOrangeColor;
+    }
 
     NSDirectionalEdgeInsets m = config.directionalLayoutMargins;
     m.top = 10.0; m.bottom = 10.0;

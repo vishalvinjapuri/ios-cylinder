@@ -21,6 +21,17 @@ BOOL file_access_applies(void)
     return applies;
 }
 
+NSString * _Nullable file_access_identity_problem(void)
+{
+    if (!file_access_applies()) return nil;
+    static NSString *problem;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        problem = wq_hotdog_signature_problem();
+    });
+    return problem;
+}
+
 BOOL file_access_opens(NSString *path)
 {
     DIR *dir = path.length ? opendir(path.fileSystemRepresentation) : NULL;
@@ -34,6 +45,14 @@ BOOL file_access_ensure_path(NSString *path)
     if (file_access_opens(path)) return YES;
     int error = errno;
     if (error == ENOENT || error == ENOTDIR || !file_access_applies() || !wq_hotdog_supports(path)) return NO;
+    NSString *identity = file_access_identity_problem();
+    if (identity) {
+        static dispatch_once_t logged;
+        dispatch_once(&logged, ^{
+            printf("[FILES] hotd0g unavailable: %s\n", identity.UTF8String);
+        });
+        return NO;
+    }
     // One request at a time; a second caller finds the folder open.
     static NSObject *lock;
     static dispatch_once_t once;
@@ -58,13 +77,15 @@ BOOL file_access_ensure(NSString **message)
     for (NSString *folder in folders) if (file_access_ensure_path(folder)) open++;
     if (open == folders.count) return YES;
     if (message) {
+        NSString *signature = file_access_identity_problem();
         NSString *identity = wq_hotdog_identity_problem();
-        *message = identity ? identity
-            : wq_hotdog_service_refused()
-                ? @"The Shortcuts service, which file access goes through, isn't answering. Restart the device, then try again."
-            : !wq_hotdog_has_carrier()
-                ? @"File access needs a Files bookmark, and none was found. Turn on iCloud Drive, then try again."
-                : @"iOS refused file access. Check the log.";
+        if (signature) *message = signature;
+        else if (identity) *message = identity;
+        else if (wq_hotdog_service_refused())
+            *message = @"The Shortcuts service, which file access goes through, isn't answering. Restart the device, then try again.";
+        else if (!wq_hotdog_has_carrier())
+            *message = @"File access needs a Files bookmark, and none was found. Turn on iCloud Drive, then try again.";
+        else *message = @"iOS refused file access. Check the log.";
     }
     return NO;
 }

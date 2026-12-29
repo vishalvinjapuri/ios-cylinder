@@ -52,7 +52,10 @@ static void td_set_added(NSArray<NSDictionary *> *list)
 
 static BOOL td_prepare_access(void)
 {
-    if (file_access_applies()) return file_access_ensure(NULL);
+    if (file_access_applies() && file_access_ensure(NULL)) return YES;
+    // hotd0g is unavailable or failed (signature, carrier, service). Terminus
+    // root tokens are the last resort; darksword_prepare_var_rw() uses them
+    // once the shared helper has asked for and acquired a session.
     return darksword_prepare_var_rw();
 }
 

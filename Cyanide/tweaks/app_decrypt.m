@@ -14,11 +14,13 @@
 #import "app_decrypt.h"
 #import "../FBAppContainers.h"
 #import "../LogTextView.h"
+#import "../SettingsViewController.h"
 #import "remote_objc.h"
 #import "../TaskRop/RemoteCall.h"
 #import "../TaskRop/VM.h"
 #import "../kexploit/kutils.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
+#import "../kexploit/terminus_backend.h"
 #import "../utils/process.h"
 #import <UIKit/UIKit.h>
 #import <mach-o/loader.h>
@@ -466,10 +468,20 @@ static void ad_process_scan_once(ADProcess *proc, NSSet<NSData *> *wanted, BOOL 
 
 static BOOL ad_process_scan(ADProcess *proc, NSSet<NSData *> *wanted, NSString **why)
 {
-    if (!kexploit_krw_ready()) { *why = @"kernel access isn't active"; return NO; }
+    if (!kernel_session_ready()) { *why = @"kernel access isn't active"; return NO; }
     char comm[64] = {0};
     uint64_t kproc = 0;
-    if (procmgr_identity_for_pid(proc.pid, comm, sizeof(comm), &kproc) != 0 || !kproc) {
+    if (terminus_backend_is_active()) {
+        // iOS 27: the full process list needs the kernel_map snapshot, which
+        // isn't adapted to 27's layout and always refuses. proc_find reads the
+        // live process table, and the pid is one SpringBoard just returned.
+        kproc = proc_find(proc.pid);
+        const char *name = kproc ? proc_get_p_name(kproc) : NULL;
+        if (name) strlcpy(comm, name, sizeof(comm));
+    } else if (procmgr_identity_for_pid(proc.pid, comm, sizeof(comm), &kproc) != 0) {
+        kproc = 0;
+    }
+    if (!kproc) {
         *why = [NSString stringWithFormat:@"process %d not found", proc.pid];
         return NO;
     }
@@ -527,8 +539,8 @@ static BOOL ad_process_copy(ADProcess *proc, const ADEncryptedSlice *s, int out,
 }
 
 // Starts the app in the background (FrontBoard's "activate suspended"), so
-// Cyanide stays in front and keeps its kernel access; falls back to opening
-// it and having SpringBoard bring Cyanide back. Returns the pid, 0 on failure.
+// Cyanide stays in front and keeps its kernel access. Returns the pid, 0 on
+// failure.
 static int ad_launch_for_decrypt(NSString *bundleID, NSString **why)
 {
     uint64_t bid = r_cfstr(bundleID.UTF8String);
@@ -541,6 +553,9 @@ static int ad_launch_for_decrypt(NSString *bundleID, NSString **why)
     uint64_t opts = r_msg2(r_class("NSDictionary"), "dictionaryWithObject:forKey:", yes, r_cfstr("__ActivateSuspended"), 0, 0);
     if (r_is_objc_ptr(svc) && r_is_objc_ptr(opts)) {
         r_msg2_main(svc, "openApplication:options:withResult:", bid, opts, 0, 0);
+        // SpringBoard starts the app from its main run loop. It keeps running
+        // while the code is copied, so the Home Screen doesn't freeze either.
+        settings_springboard_tool_set_run_loop(YES);
         for (int i = 0; i < 30 && pid <= 0; i++) { usleep(200000); pid = ad_pid_for_bundle(bid); }
         if (pid > 0) {
             printf("[DECRYPT] %s started in the background (pid %d)\n", bundleID.UTF8String, pid);
@@ -548,8 +563,8 @@ static int ad_launch_for_decrypt(NSString *bundleID, NSString **why)
             return pid;
         }
     }
-    printf("[DECRYPT] background launch of %s failed; opening it\n", bundleID.UTF8String);
-    *why = @"the app didn't start in the background";
+    printf("[DECRYPT] background launch of %s failed\n", bundleID.UTF8String);
+    *why = @"the app didn't start in the background. Open it yourself, go back to Cyanide and try again";
     return 0;
 }
 
@@ -783,7 +798,7 @@ static BOOL ad_crc_file(NSString *path, uint32_t *crcOut)
     return YES;
 }
 
-static BOOL ad_copy_into(int out, NSString *path, uint64_t *written)
+static BOOL ad_copy_into(int out, NSString *path, uint64_t *written, void (^progress)(uint64_t written))
 {
     int fd = open(path.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return NO;
@@ -798,6 +813,7 @@ static BOOL ad_copy_into(int out, NSString *path, uint64_t *written)
             if (w <= 0) { ok = NO; break; }
             p += w; n -= w; *written += (uint64_t)w;
         }
+        if (ok && progress) progress(*written);
     }
     if (n < 0) ok = NO;
     free(buf);
@@ -890,13 +906,14 @@ static NSString *ad_safe_name(NSString *s)
 
 NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
                                NSString *customBundleID,
-                               void (^progress)(NSString *, double), NSString **errorOut)
+                               void (^progress)(AppDecryptPhase, NSString *, double), NSString **errorOut)
 {
     NSString *appPath = app[@"path"];
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *errorText = nil;
     if (!appPath.length || ![fm fileExistsAtPath:appPath]) { if (errorOut) *errorOut = @"The app is no longer installed."; return nil; }
-    void (^report)(NSString *, double) = ^(NSString *step, double f) { if (progress) progress(step, f); };
+    void (^report)(AppDecryptPhase, NSString *, double) = ^(AppDecryptPhase phase, NSString *detail, double f) { if (progress) progress(phase, detail, f); };
+    report(AppDecryptPhaseStartApp, @"Checking the app", 0);
 
     // 1. Everything in the bundle (no symlinked folders followed), minus the
     //    FairPlay keys, which have no place in a decrypted copy.
@@ -938,18 +955,39 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
         return [@(rank(a)) compare:@(rank(b))];
     }];
     NSMutableSet<NSString *> *droppedBundles = [NSMutableSet set];   // extension bundles left out
-    // Progress: 5-45 % decrypting (by file size: the big executables take
-    // the time), 45-100 % packing.
+    // Progress: 0-45 % decrypting (by the size of the encrypted parts),
+    // 45-95 % packing. The rest is the caller closing the session.
+    uint64_t encryptedBytes = 0;
+    NSMutableDictionary<NSString *, NSNumber *> *encryptedSizes = [NSMutableDictionary dictionary];
+    for (NSString *rel in ordered) {
+        int fd = open([appPath stringByAppendingPathComponent:rel].fileSystemRepresentation, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0) continue;
+        struct stat fst;
+        NSMutableArray<NSValue *> *slices = [NSMutableArray array];
+        if (fstat(fd, &fst) == 0 && S_ISREG(fst.st_mode) && fst.st_size >= 4096) ad_encrypted_slices(fd, (uint64_t)fst.st_size, slices);
+        close(fd);
+        uint64_t size = 0;
+        for (NSValue *v in slices) {
+            ADEncryptedSlice es;
+            [v getValue:&es];
+            size += es.cryptsize;
+        }
+        if (size) encryptedSizes[rel] = @(size);
+        encryptedBytes += size;
+    }
+    __block ADProcess *proc = nil;
     __block uint64_t doneBytes = 0;
     __block uint64_t fileBytes = 0;
     __block NSString *fileName = nil;
     void (^fileProgress)(double) = ^(double f) {
-        report([@"Decrypting " stringByAppendingString:fileName ?: @""],
-               0.05 + 0.4 * ((double)doneBytes + f * (double)fileBytes) / (double)MAX(totalBytes, 1ULL));
+        if (!fileBytes) return;   // nothing encrypted in this file
+        // Until the app runs, an attempt is only a check whether iOS allows it.
+        if (!proc && !replaced.count) return;
+        report(AppDecryptPhaseDecrypt, fileName,
+               0.45 * ((double)doneBytes + f * (double)fileBytes) / (double)MAX(encryptedBytes, 1ULL));
     };
     // Once mremap_encrypted is refused (iOS 18 refuses it outright), the app
     // is started in the background and every image is read from it instead.
-    __block ADProcess *proc = nil;
     __block BOOL procTried = NO;
     __block NSString *procWhy = nil;
     BOOL (^startProcess)(void) = ^BOOL{
@@ -971,7 +1009,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
             }
         }
         NSString *why = nil;
-        report(@"Starting the app in the background", 0.05);
+        report(AppDecryptPhaseStartApp, @"Opening it in the background", 0);
         int pid = [app[@"bundleID"] length] ? ad_launch_for_decrypt(app[@"bundleID"], &why) : 0;
         if (pid > 0) {
             ADProcess *p = [ADProcess new];
@@ -992,7 +1030,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
         for (NSString *bundle in droppedBundles)
             if ([rel hasPrefix:[bundle stringByAppendingString:@"/"]]) { inDropped = YES; break; }
         doneBytes += fileBytes;
-        fileBytes = (uint64_t)st.st_size;
+        fileBytes = encryptedSizes[rel].unsignedLongLongValue;
         if (inDropped) continue;
         fileName = rel.lastPathComponent;
         if (st.st_size < 4096) continue;
@@ -1004,9 +1042,13 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
         BOOL inExtension = [rel containsString:@".appex/"] || [rel hasPrefix:@"Watch/"];
         if (!fileOK && !proc && !inExtension && useSpringBoard && startProcess()) {
             err = nil;
+            fileProgress(0);
             fileOK = ad_decrypt_file(src, dst, useSpringBoard, proc, &decrypted, &err);
         } else if (!fileOK && procWhy && !inExtension) {
-            err = [NSString stringWithFormat:@"%@ (reading it from the running app: %@)", err, procWhy];
+            // iOS 18 and later always refuse the direct way: the reason that
+            // matters is why the app couldn't be used. The rest is in the log.
+            printf("[DECRYPT] direct decryption: %s\n", err.UTF8String);
+            err = [NSString stringWithFormat:@"%@: %@.", rel.lastPathComponent, procWhy];
         }
         if (!fileOK) {
             // Inside the Watch app or an .appex: drop that whole bundle (the
@@ -1037,7 +1079,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
     // extension/Watch bundle ID that is derived from it. The caller still has
     // to sign the IPA with a profile that covers the new ID.
     if (!errorText && customBundleID.length) {
-        report(@"Rewriting bundle identifiers", 0.44);
+        report(AppDecryptPhaseDecrypt, @"Changing the bundle ID", 0.45);
         NSString *rewriteError = nil;
         if (!ad_rewrite_bundle_ids(appPath, files, work,
                                    app[@"bundleID"], customBundleID,
@@ -1096,11 +1138,14 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
                 errorText = [NSString stringWithFormat:@"%@ can't be read.", rel];
                 ok = NO; break;
             }
-            report([@"Packing " stringByAppendingString:rel.lastPathComponent],
-                   0.45 + 0.55 * (double)packed / (double)MAX(totalBytes, 1ULL));
+            void (^packProgress)(uint64_t) = ^(uint64_t written) {
+                report(AppDecryptPhasePack, rel.lastPathComponent,
+                       0.45 + 0.5 * MIN(1.0, (double)(packed + written) / (double)MAX(totalBytes, 1ULL)));
+            };
+            packProgress(0);
             ok = [zip addEntry:name mode:st.st_mode mtime:st.st_mtime size:(uint64_t)fs.st_size crc:crc body:^BOOL{
                 uint64_t written = 0;
-                BOOL copied = ad_copy_into(zip.fd, from, &written) && written == (uint64_t)fs.st_size;
+                BOOL copied = ad_copy_into(zip.fd, from, &written, packProgress) && written == (uint64_t)fs.st_size;
                 zip.offset += written;
                 packed += written;
                 return copied;
@@ -1121,7 +1166,7 @@ NSString *app_decrypt_make_ipa(NSDictionary *app, BOOL useSpringBoard,
         if (errorOut) *errorOut = @"The finished IPA couldn't be saved.";
         return nil;
     }
-    report(@"Done", 1.0);
+    report(AppDecryptPhaseDisconnect, @"The IPA is saved. This takes a few seconds.", 0.95);
     if (droppedBundles.count && errorOut) {   // not an error: tells the caller what was left out
         NSMutableArray<NSString *> *names = [NSMutableArray array];
         for (NSString *bundle in droppedBundles)

@@ -1711,6 +1711,173 @@ static bool ds_remove_double_tap_from_view(uint64_t view, uint64_t assocKey, con
     return true;
 }
 
+static void ds_remove_catcher_from_list(uint64_t list, uint64_t catcherAssocKey, uint64_t gestureAssocKey,
+                                        int *removed)
+{
+    if (!r_is_objc_ptr(list)) return;
+    uint64_t catcher = r_dlsym_call(R_TIMEOUT, "objc_getAssociatedObject",
+                                    list, catcherAssocKey, 0, 0, 0, 0, 0, 0);
+    if (!r_is_objc_ptr(catcher)) return;
+    (void)ds_remove_double_tap_from_view(catcher, gestureAssocKey, "home page catcher");
+    r_msg2_main(catcher, "removeFromSuperview", 0, 0, 0, 0);
+    // The association held the last reference besides the superview.
+    r_dlsym_call(R_TIMEOUT, "objc_setAssociatedObject",
+                 list, catcherAssocKey, 0, 1, 0, 0, 0, 0);
+    (*removed)++;
+}
+
+static void ds_remove_page_catchers(uint64_t catcherAssocKey, uint64_t gestureAssocKey, int *removed)
+{
+    uint64_t clsIC = r_class("SBIconController");
+    uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;
+    uint64_t rootFC = ds_try_msg0(ds_try_msg0(ctrl, "iconManager"), "rootFolderController");
+    if (r_is_objc_ptr(rootFC) &&
+        r_responds(rootFC, "iconListViewCount") && r_responds(rootFC, "iconListViewAtIndex:")) {
+        uint64_t count = r_msg2_main(rootFC, "iconListViewCount", 0, 0, 0, 0);
+        if (count > 32) count = 32;
+        for (uint64_t i = 0; i < count; i++) {
+            uint64_t list = r_msg2_main(rootFC, "iconListViewAtIndex:", i, 0, 0, 0);
+            ds_remove_catcher_from_list(list, catcherAssocKey, gestureAssocKey, removed);
+        }
+    }
+    if (r_is_objc_ptr(rootFC) && r_responds(rootFC, "iconListViews")) {
+        uint64_t lists = r_msg2_main_retained(rootFC, "iconListViews");
+        uint64_t items[48];
+        int n = r_array_items_of_class(lists, 0, items, 48);
+        for (int i = 0; i < n; i++) {
+            ds_remove_catcher_from_list(items[i], catcherAssocKey, gestureAssocKey, removed);
+        }
+        if (r_is_objc_ptr(lists)) r_release(lists);
+    }
+}
+
+// ---- Double tap to lock: one gesture for the whole Home Screen ----
+//
+// A catcher per page is lost when iOS rebuilds the pages, for example after an
+// app was installed. So the gesture goes on the Home Screen's own view, which
+// stays until a respring. There it also gets the taps on icons and widgets.
+// Apple's long press for editing sits on the same view and has a filter that
+// leaves those out: -[SBHomeScreenController gestureRecognizer:shouldReceiveTouch:].
+// It only filters the gesture in its _longPressToEditGestureRecognizer. So our
+// gesture's delegate is a bare object of that class, never initialized, with
+// our gesture in that field and the real icon manager and window scene, the
+// only fields the filter needs. It is never released, so it never deallocates.
+// Read in SpringBoard of iOS 26.3, 27.0.1 and 27.2.1.
+static const char *const kDSHomeTapKey = "darkswordDoubleTapLockHomeScreen";
+
+static uint64_t ds_home_screen_controller(void)
+{
+    uint64_t scene = r_main_window_scene();
+    if (!r_is_objc_ptr(scene) || !r_responds(scene, "homeScreenController")) return 0;
+    uint64_t controller = r_msg2_main(scene, "homeScreenController", 0, 0, 0, 0);
+    uint64_t cls = r_class("SBHomeScreenController");
+    if (!r_is_objc_ptr(controller) || !r_is_objc_ptr(cls)) return 0;
+    return r_msg2(controller, "isKindOfClass:", cls, 0, 0, 0) & 0xff ? controller : 0;
+}
+
+static uint64_t ds_home_screen_view(uint64_t controller)
+{
+    if (!r_is_objc_ptr(controller) || !r_responds(controller, "homeScreenViewController")) return 0;
+    uint64_t vc = r_msg2_main(controller, "homeScreenViewController", 0, 0, 0, 0);
+    return r_is_objc_ptr(vc) ? r_msg2_main(vc, "view", 0, 0, 0, 0) : 0;
+}
+
+// The gesture on the Home Screen's view, or 0.
+static uint64_t ds_home_tap(uint64_t *viewOut)
+{
+    uint64_t view = ds_home_screen_view(ds_home_screen_controller());
+    uint64_t key = r_sel(kDSHomeTapKey);
+    if (viewOut) *viewOut = view;
+    if (!r_is_objc_ptr(view) || !key) return 0;
+    uint64_t gr = r_dlsym_call(R_TIMEOUT, "objc_getAssociatedObject", view, key, 0, 0, 0, 0, 0, 0);
+    return r_is_objc_ptr(gr) ? gr : 0;
+}
+
+static bool ds_set_object_ivar(uint64_t obj, uint64_t cls, const char *name, uint64_t value)
+{
+    uint64_t str = r_alloc_str(name);
+    uint64_t ivar = str ? r_dlsym_call(R_TIMEOUT, "class_getInstanceVariable", cls, str, 0, 0, 0, 0, 0, 0) : 0;
+    if (str) r_free(str);
+    if (!ivar) return false;
+    r_dlsym_call(R_TIMEOUT, "object_setIvar", obj, ivar, value, 0, 0, 0, 0, 0);
+    return r_last_call_ok();
+}
+
+static bool ds_install_home_tap(uint64_t sb, uint64_t selLock)
+{
+    uint64_t view = 0;
+    if (ds_home_tap(&view)) {
+        printf("[DST:LOCK] Home Screen gesture already installed\n");
+        return true;
+    }
+    uint64_t real = ds_home_screen_controller();
+    uint64_t cls = r_class("SBHomeScreenController");
+    uint64_t key = r_sel(kDSHomeTapKey);
+    if (!r_is_objc_ptr(view) || !real || !key ||
+        !r_responds(real, "gestureRecognizer:shouldReceiveTouch:") ||
+        !r_responds(real, "iconManager") || !r_responds(real, "windowScene")) {
+        printf("[DST:LOCK] Home Screen gesture: not available on this build\n");
+        return false;
+    }
+    uint64_t apple = r_ivar_value(real, "_longPressToEditGestureRecognizer");
+    uint64_t iconManager = r_msg2_main(real, "iconManager", 0, 0, 0, 0);
+    uint64_t scene = r_msg2_main(real, "windowScene", 0, 0, 0, 0);
+    // Apple's own gesture must use this filter on this view.
+    if (!r_is_objc_ptr(apple) || !r_is_objc_ptr(iconManager) || !r_is_objc_ptr(scene) ||
+        r_msg2_main(apple, "delegate", 0, 0, 0, 0) != real ||
+        r_msg2_main(apple, "view", 0, 0, 0, 0) != view) {
+        printf("[DST:LOCK] Home Screen gesture: Apple's long press isn't set up as expected\n");
+        return false;
+    }
+
+    uint64_t clsGR = r_class("UITapGestureRecognizer");
+    uint64_t gr = r_is_objc_ptr(clsGR) ? r_msg2(clsGR, "alloc", 0, 0, 0, 0) : 0;
+    gr = r_is_objc_ptr(gr) ? r_msg2(gr, "initWithTarget:action:", sb, selLock, 0, 0) : 0;
+    uint64_t filter = r_dlsym_call(R_TIMEOUT, "class_createInstance", cls, 0, 0, 0, 0, 0, 0, 0);
+    // Read back: without the filter, a double tap on an icon would lock.
+    if (!r_is_objc_ptr(gr) || !r_is_objc_ptr(filter) ||
+        !ds_set_object_ivar(filter, cls, "_iconManager", iconManager) ||
+        !ds_set_object_ivar(filter, cls, "_windowScene", scene) ||
+        !ds_set_object_ivar(filter, cls, "_longPressToEditGestureRecognizer", gr) ||
+        r_ivar_value(filter, "_longPressToEditGestureRecognizer") != gr ||
+        r_msg2_main(filter, "iconManager", 0, 0, 0, 0) != iconManager ||
+        r_msg2_main(filter, "windowScene", 0, 0, 0, 0) != scene) {
+        printf("[DST:LOCK] Home Screen gesture: filter could not be set up\n");
+        return false;
+    }
+
+    r_msg2(gr, "setNumberOfTapsRequired:", 2, 0, 0, 0);
+    r_msg2(gr, "setCancelsTouchesInView:", 0, 0, 0, 0);
+    r_msg2(gr, "setDelaysTouchesEnded:", 0, 0, 0, 0);
+    r_msg2(gr, "setDelegate:", filter, 0, 0, 0);
+    if (r_msg2(gr, "delegate", 0, 0, 0, 0) != filter) {
+        printf("[DST:LOCK] Home Screen gesture: filter not accepted\n");
+        return false;
+    }
+    // Recorded first: if the reply is lost, undo still finds it.
+    r_dlsym_call(R_TIMEOUT, "objc_setAssociatedObject", view, key, gr, 1, 0, 0, 0, 0);
+    if (!r_last_call_ok()) return false;
+    r_msg2_main(view, "addGestureRecognizer:", gr, 0, 0, 0);
+    if (ds_view_has_recognizer(view, gr) != 1) {
+        printf("[DST:LOCK] Home Screen gesture: not attached\n");
+        r_msg2_main(view, "removeGestureRecognizer:", gr, 0, 0, 0);
+        r_dlsym_call(R_TIMEOUT, "objc_setAssociatedObject", view, key, 0, 1, 0, 0, 0, 0);
+        return false;
+    }
+    printf("[DST:LOCK] Home Screen gesture installed view=0x%llx filter=0x%llx\n", view, filter);
+    return true;
+}
+
+static bool ds_remove_home_tap(void)
+{
+    uint64_t view = 0, gr = ds_home_tap(&view);
+    if (!gr) return false;
+    r_msg2_main(view, "removeGestureRecognizer:", gr, 0, 0, 0);
+    r_dlsym_call(R_TIMEOUT, "objc_setAssociatedObject", view, r_sel(kDSHomeTapKey), 0, 1, 0, 0, 0, 0);
+    printf("[DST:LOCK] Home Screen gesture removed\n");
+    return true;
+}
+
 bool darksword_tweak_double_tap_to_lock_in_session(void)
 {
     darksword_journal_begin(DSTweakDoubleTapLock);
@@ -1739,10 +1906,18 @@ bool darksword_tweak_double_tap_to_lock_in_session(void)
         (void)ds_remove_double_tap_from_view(
             homeView, assocKey, "legacy homescreen root");
     }
-    int homeCatchers = ds_install_home_page_catchers(
-        rootFC, sb, selLock, catcherAssocKey, assocKey);
-    ok |= homeCatchers > 0;
-    printf("[DST:LOCK] homescreen empty-area catchers=%d\n", homeCatchers);
+    if (ds_install_home_tap(sb, selLock)) {
+        ok = true;
+        // From an earlier version: both would press the lock button twice.
+        int old = 0;
+        ds_remove_page_catchers(catcherAssocKey, assocKey, &old);
+        if (old) printf("[DST:LOCK] removed %d page catcher(s)\n", old);
+    } else {
+        int homeCatchers = ds_install_home_page_catchers(
+            rootFC, sb, selLock, catcherAssocKey, assocKey);
+        ok |= homeCatchers > 0;
+        printf("[DST:LOCK] homescreen empty-area catchers=%d\n", homeCatchers);
+    }
 
     // Older builds installed the recognizer on every SpringBoard window.
     // That also covered the passcode window, so a double tap while entering a
@@ -1890,6 +2065,7 @@ bool darksword_tweak_double_tap_refit_in_session(void)
 {
     uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
     bool lockOK = !catcherAssocKey || ds_size_lock_page_filler(catcherAssocKey);
+    if (ds_home_tap(NULL)) return lockOK;   // nothing to size: it isn't on the pages
     uint64_t clsIC = r_class("SBIconController");
     uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;
     uint64_t rootFC = ds_try_msg0(ds_try_msg0(ctrl, "iconManager"), "rootFolderController");
@@ -1989,6 +2165,15 @@ static void ds_lock_check_corner(uint64_t list, uint64_t catcher, const DSTCGRec
 // refit above already verifies the size on all of them.
 void darksword_tweak_double_tap_check_in_session(const char *when)
 {
+    uint64_t homeView = 0, homeTap = ds_home_tap(&homeView);
+    if (homeTap) {
+        uint64_t filter = r_msg2(homeTap, "delegate", 0, 0, 0, 0);
+        printf("[LOCKCHECK] %s: Home Screen gesture attached=%d enabled=%d filter=%d\n", when,
+               ds_view_has_recognizer(homeView, homeTap),
+               (int)(r_msg2(homeTap, "isEnabled", 0, 0, 0, 0) & 0xff),
+               r_is_objc_ptr(filter) && r_ivar_value(filter, "_longPressToEditGestureRecognizer") == homeTap);
+        return;
+    }
     uint64_t assocKey = r_sel("darkswordDoubleTapLockGesture");
     uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
     uint64_t clsIC = r_class("SBIconController");
@@ -2222,49 +2407,13 @@ static bool ds_journal_shared(NSDictionary *journal, NSString *me, NSString *typ
     return false;
 }
 
-static void ds_remove_catcher_from_list(uint64_t list, uint64_t catcherAssocKey, uint64_t gestureAssocKey,
-                                        int *removed)
-{
-    if (!r_is_objc_ptr(list)) return;
-    uint64_t catcher = r_dlsym_call(R_TIMEOUT, "objc_getAssociatedObject",
-                                    list, catcherAssocKey, 0, 0, 0, 0, 0, 0);
-    if (!r_is_objc_ptr(catcher)) return;
-    (void)ds_remove_double_tap_from_view(catcher, gestureAssocKey, "home page catcher");
-    r_msg2_main(catcher, "removeFromSuperview", 0, 0, 0, 0);
-    // The association held the last reference besides the superview.
-    r_dlsym_call(R_TIMEOUT, "objc_setAssociatedObject",
-                 list, catcherAssocKey, 0, 1, 0, 0, 0, 0);
-    (*removed)++;
-}
-
 static int ds_remove_double_tap_to_lock(void)
 {
     uint64_t gestureAssocKey = r_sel("darkswordDoubleTapLockGesture");
     uint64_t catcherAssocKey = r_sel("darkswordDoubleTapLockCatcher");
     if (!gestureAssocKey || !catcherAssocKey) return 0;
-    int removed = 0;
-
-    uint64_t clsIC = r_class("SBIconController");
-    uint64_t ctrl = r_is_objc_ptr(clsIC) ? r_msg2(clsIC, "sharedInstance", 0, 0, 0, 0) : 0;
-    uint64_t rootFC = ds_try_msg0(ds_try_msg0(ctrl, "iconManager"), "rootFolderController");
-    if (r_is_objc_ptr(rootFC) &&
-        r_responds(rootFC, "iconListViewCount") && r_responds(rootFC, "iconListViewAtIndex:")) {
-        uint64_t count = r_msg2_main(rootFC, "iconListViewCount", 0, 0, 0, 0);
-        if (count > 32) count = 32;
-        for (uint64_t i = 0; i < count; i++) {
-            uint64_t list = r_msg2_main(rootFC, "iconListViewAtIndex:", i, 0, 0, 0);
-            ds_remove_catcher_from_list(list, catcherAssocKey, gestureAssocKey, &removed);
-        }
-    }
-    if (r_is_objc_ptr(rootFC) && r_responds(rootFC, "iconListViews")) {
-        uint64_t lists = r_msg2_main_retained(rootFC, "iconListViews");
-        uint64_t items[48];
-        int n = r_array_items_of_class(lists, 0, items, 48);
-        for (int i = 0; i < n; i++) {
-            ds_remove_catcher_from_list(items[i], catcherAssocKey, gestureAssocKey, &removed);
-        }
-        if (r_is_objc_ptr(lists)) r_release(lists);
-    }
+    int removed = ds_remove_home_tap() ? 1 : 0;
+    ds_remove_page_catchers(catcherAssocKey, gestureAssocKey, &removed);
 
     uint64_t UIApplication = r_class("UIApplication");
     uint64_t app = r_is_objc_ptr(UIApplication) ?

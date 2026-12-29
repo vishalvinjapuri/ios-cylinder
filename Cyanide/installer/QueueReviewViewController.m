@@ -101,14 +101,7 @@ static BOOL QueuePackageIsHideHomeBar(Package *pkg)
     UIView *container = [[UIView alloc] init];
     container.backgroundColor = UIColor.systemGroupedBackgroundColor;
 
-    UIButtonConfiguration *confirmCfg = [UIButtonConfiguration filledButtonConfiguration];
-    confirmCfg.title = @"Confirm";
-    confirmCfg.cornerStyle = UIButtonConfigurationCornerStyleLarge;
-    confirmCfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey,id> *(NSDictionary<NSAttributedStringKey,id> *incoming) {
-        NSMutableDictionary *attrs = [incoming mutableCopy];
-        attrs[NSFontAttributeName] = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
-        return attrs;
-    };
+    UIButtonConfiguration *confirmCfg = CYMainButtonConfiguration(CyanideLocalized(@"Confirm"), NO);
     // self owns both buttons, and a button owns its action: a handler that
     // captured self strongly kept every Queue screen alive after it was
     // closed, still reloading itself on each queue-change notification.
@@ -137,7 +130,7 @@ static BOOL QueuePackageIsHideHomeBar(Package *pkg)
         [self.confirmButton.topAnchor      constraintEqualToAnchor:container.topAnchor constant:8.0],
         [self.confirmButton.leadingAnchor  constraintEqualToAnchor:container.leadingAnchor constant:16.0],
         [self.confirmButton.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-16.0],
-        [self.confirmButton.heightAnchor   constraintEqualToConstant:50.0],
+        [self.confirmButton.heightAnchor   constraintEqualToConstant:kCYMainButtonHeight],
 
         [self.clearButton.topAnchor        constraintEqualToAnchor:self.confirmButton.bottomAnchor constant:2.0],
         [self.clearButton.centerXAnchor    constraintEqualToAnchor:container.centerXAnchor],

@@ -22,6 +22,8 @@
 #import "darksword_ota.h"
 #import "../LogTextView.h"
 #import "../kexploit/vnode.h"
+#import "../kexploit/terminus_backend.h"
+#import "../kexploit/terminus_sbx.h"
 #import <UIKit/UIKit.h>
 #import <errno.h>
 #import <fcntl.h>
@@ -797,6 +799,18 @@ static bool mg_write_file_in_place(NSData *data, NSData *original)
     if (errno != EACCES && errno != EPERM) {
         printf("[MG] cache not accessible errno=%d\n", errno);
         return false;
+    }
+
+    // iOS 27: the /private/var token doesn't cover system group containers, so
+    // the sandbox refuses the write whatever the file's mode is. Ask for this
+    // exact file first; if that is enough, its mode needs no change.
+    if (terminus_backend_target_supported()) {
+        NSString *grantError = nil;
+        bool granted = terminus_sbx_grant_path(path, &grantError);
+        bool writable = access(path, R_OK | W_OK) == 0;
+        log_user("[MG] access to the cache file: granted=%d writable=%d%s%s\n", granted, writable,
+                 grantError ? " " : "", grantError ? grantError.UTF8String : "");
+        if (writable) return mg_write_file_in_place_unchecked(data, original);
     }
 
     struct stat st = {0};

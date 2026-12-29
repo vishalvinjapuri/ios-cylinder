@@ -31,7 +31,7 @@ for path, heads in {
         "int terminus_backend_support_level(void)\n{", "bool terminus_backend_target_supported(void)\n{",
         "bool terminus_backend_file_tools_only(void)\n{", "int terminus_backend_start(void)\n{"],
     "terminus/sources/krw/krw.m": ["- (BOOL)initializeWithError:(NSError **)error {"],
-    "kexploit/kexploit_opa334.m": ["int kexploit_opa334(void) {", "int kexploit_opa334_recover_only(void) {"],
+    "kexploit/kernel_session.m": ["int kernel_session_start(void) {", "int kernel_session_recover(void) {"],
     "main.m": ["if (terminus_backend_helper_process_requested(argc, argv)) {"],
 }.items():
     text = (CY / path).read_text()
@@ -43,7 +43,7 @@ for path, heads in {
 # The chains for iOS 17 to 26 have no other caller.
 for chain in ("pe_v1", "pe_v2", "pe_v3"):
     for f in CY.rglob("*.m"):
-        if f.name != "kexploit_opa334.m":
+        if f.name != "kernel_session.m":
             assert f"{chain}()" not in f.read_text(errors="replace"), (chain, f)
 # No debug build may bypass the same gate in the UI or offsets.
 assert "CYANIDE_VPHONE_DEBUG" not in (CY / "SettingsViewController.m").read_text()

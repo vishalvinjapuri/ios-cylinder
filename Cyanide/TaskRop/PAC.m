@@ -8,7 +8,7 @@
 #import "RemoteCall.h"
 #import "Thread.h"
 #import "Exception.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/kutils.h"
 
 #import <Foundation/Foundation.h>
@@ -475,7 +475,7 @@ static uint64_t remote_pac_gated(uint64_t remoteThreadAddr, uint64_t address, ui
         krw_set_nonfatal(false);
         return -1;
     }
-    if (!kexploit_krw_ready()) {
+    if (!kernel_session_ready()) {
         krw_set_nonfatal(false);
         printf("[%s:%d] KRW LOST while reading PAC keys — refusing to sign\n",
                __FUNCTION__, __LINE__);

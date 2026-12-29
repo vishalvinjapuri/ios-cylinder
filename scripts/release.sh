@@ -387,9 +387,6 @@ compute_extra_bullets() {
     if printf '%s\n' "$changed_files" | grep -Fxq 'Cyanide/LogTextView.m'; then
         add_bullet "Tighten Log tab typography for dense verbose traces" "log view"
     fi
-    if printf '%s\n' "$changed_files" | grep -Fxq 'Cyanide/tweaks/darksword_tweaks.m'; then
-        add_bullet "Improve Disable App Library handling with an iOS 17 fallback path" "darksword"
-    fi
     if printf '%s\n' "$changed_files" | grep -Fxq 'scripts/release.sh'; then
         add_bullet "Capture dirty submodule commits during release packaging" "release script"
     fi
@@ -442,7 +439,7 @@ CHANGELOG_PENDING_SKIP_LOG="$CHANGELOG_SKIP_LOG" \
 #     refreshes a build/Cyanide.ipa symlink. We build *before* committing so the
 #     actual IPA size can be baked into source.json in the same commit.
 # Build through the root ./build.sh, exactly like every tested build: Release,
-# ARCHS=arm64e, deployment target 16.0. Calling scripts/build.sh directly fell
+# ARCHS=arm64e, deployment target 27.0. Calling scripts/build.sh directly fell
 # back to the project defaults -- Debug (-O0, ~2x the code, differently timed
 # exploit/RemoteCall code) or, with CONFIG=Release, a fat arm64+arm64e binary
 # (v1.7.3's first upload) whose arm64 slice has no PAC and was never tested.
@@ -498,7 +495,7 @@ if [ -f "$SOURCE_JSON" ]; then
     DOWNLOAD_URL="https://github.com/${REPO_SLUG_FOR_JSON}/releases/download/${EFFECTIVE_TAG}/Cyanide-${VERSION}.ipa"
     echo "==> refreshing $SOURCE_JSON: version=$VERSION size=$IPA_BYTES"
     python3 - <<PY
-import json
+import json, plistlib
 path = "$SOURCE_JSON"
 with open(path) as f:
     data = json.load(f)
@@ -512,6 +509,14 @@ ver["version"]     = "$VERSION"
 # IPA under the same version (a replaced build) is never offered to people
 # who already have that version.
 ver["buildVersion"] = "$BUILD_VERSION"
+with open("$APP_PATH/Info.plist", "rb") as bundle_plist:
+    minimum = plistlib.load(bundle_plist)["MinimumOSVersion"]
+# The IPA installs from 17.0 to show the Cyanide 1.x referral. The feed stays at
+# 27.0: both apps share a bundle identifier, so offering this one on older iOS
+# would replace a working Cyanide 1.x.
+if minimum != "17.0":
+    raise SystemExit("Cyanide Terminus must be built for iOS 17.0, not " + minimum)
+ver["minOSVersion"] = "27.0"
 ver["date"]        = "$RELEASE_DATE"
 ver["size"]        = $IPA_BYTES
 ver["downloadURL"] = "$DOWNLOAD_URL"

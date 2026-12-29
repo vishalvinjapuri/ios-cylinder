@@ -5,6 +5,7 @@
 #import "powercuff.h"
 #import "remote_objc.h"
 #import "../TaskRop/RemoteCall.h"
+#import "../kexploit/terminus_duo_selftest.h"
 #import <stdio.h>
 #import <string.h>
 #import <unistd.h>
@@ -28,10 +29,26 @@ bool powercuff_apply(const char *level)
     }
     printf("[POWERCUFF] === entry === target=%s\n", level);
 
+    // iOS 27: a Duo session of its own. thermalmonitord's main thread runs a
+    // CFRunLoop with a 5 s timer, so it is reached within the engine's 10 s
+    // wait, and the engine's breaks keep that loop served while it is held.
+    const bool duo = TerminusDuoRemoteCallSupported();
+    if (duo) {
+        NSString *duoError = nil;
+        void (^duoLogger)(NSString *) = log_verbose_enabled()
+            ? ^(NSString *line) { if (line.length) log_user("%s\n", line.UTF8String); }
+            : nil;
+        if (!TerminusDuoGeneralSessionStartForProcessWithLogger(@"thermalmonitord",
+                                                                duoLogger, &duoError)) {
+            log_user("[POWERCUFF] Couldn't connect to thermalmonitord (%s).\n",
+                     duoError.UTF8String ?: "Duo session failed");
+            return false;
+        }
+    }
     // Match the v1.3.6 arm count for this daemon without changing the
     // launchd-oriented default or the shared RemoteCall safety checks.
-    remote_call_set_next_init_target_threads("thermalmonitord", 2);
-    if (init_remote_call("thermalmonitord", false) != 0) {
+    if (!duo) remote_call_set_next_init_target_threads("thermalmonitord", 2);
+    if (!duo && init_remote_call("thermalmonitord", false) != 0) {
         printf("[POWERCUFF] init_remote_call(thermalmonitord) failed\n");
         return false;
     }
@@ -89,7 +106,8 @@ bool powercuff_apply(const char *level)
         printf("[POWERCUFF] %s: %s\n", ok ? "call completed" : "result unknown (reply lost)", level);
     } while (0);
 
-    destroy_remote_call();
+    if (duo) TerminusDuoGeneralSessionStop();
+    else destroy_remote_call();
 
     // Check that it took. A restarted thermalmonitord has forgotten the
     // simulated level: that is a failure. An unchanged public thermal state is

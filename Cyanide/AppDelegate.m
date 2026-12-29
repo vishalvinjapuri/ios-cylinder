@@ -280,6 +280,7 @@ static dispatch_source_t g_sigterm_source;
 
 - (void)applicationWillResignActive:(UIApplication *)application {
     cyanide_launch_trace("applicationWillResignActive");
+    settings_application_will_resign_active();
     // Round 30: non-UIScene pair of sceneWillResignActive: — close the
     // exception-port gate at the START of resignation so in-flight traps clear
     // before runningboardd policy-sets this task (184716). Re-opened by
@@ -298,7 +299,7 @@ static dispatch_source_t g_sigterm_source;
     // sockets to launchd's anchored fileports so the primitive survives device
     // sleep (a live session held by a suspended app dies across sleep); this
     // also parks the filter. Falls back to a plain filter park when detach isn't
-    // available. Reversed by settings_reattach_krw_for_foreground() on return.
+    // available. Terminus retains ownership of its carrier across foregrounding.
     settings_detach_krw_for_background();
 }
 

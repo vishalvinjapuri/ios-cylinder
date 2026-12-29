@@ -136,7 +136,6 @@ static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 static const NSInteger kSecCylinder         = SectionCylinder;
-static const NSInteger kSecSnow             = SectionSnow;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -428,19 +427,6 @@ static const NSInteger kSecSnow             = SectionSnow;
                                           isNew:YES];
         cylinder.settingsSection = kSecCylinder;
 
-        Package *snow = [[Package alloc] initWithIdentifier:@"com.darksword.snow"
-                                           name:@"Snow"
-                               shortDescription:@"Snow falling over the home screen"
-                                longDescription:@"Snow falls in front of your icons, in three sizes so it has some depth. Set how much in the tweak's settings. It isn't drawn while an app is open.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
-                                        version:@"1.0"
-                                         author:@"vishalvinjapuri"
-                                       category:@"SpringBoard"
-                                     symbolName:@"snowflake"
-                                           kind:PackageInstallKindToggle
-                                     enabledKey:kSettingsSnowEnabled
-                                          isNew:YES];
-        snow.settingsSection = kSecSnow;
-
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
                                shortDescription:@"Executes custom .js code"
@@ -626,7 +612,6 @@ static const NSInteger kSecSnow             = SectionSnow;
             lockedPreviews,
             carrierAlias,
             cylinder,
-            snow,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,

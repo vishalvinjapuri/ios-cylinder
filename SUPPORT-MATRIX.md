@@ -8,9 +8,10 @@ Generated from the device profiles and the allowlist in `Cyanide/kexploit/termin
 
 | Status | Device/build pairs | Models |
 | --- | ---: | ---: |
-| Supported | 151 | 34 |
-| Experimental | 21 | 7 |
-| Beta: file tools | 383 | 34 |
+| Supported | 127 | 34 |
+| Experimental | 44 | 30 |
+| Beta: file tools | 158 | 34 |
+| Blocked: beta without profile | 226 | 34 |
 | Blocked: carrier plan unknown | 1 | 1 |
 | Blocked: no ANE carrier plan | 4 | 4 |
 
@@ -60,36 +61,36 @@ Supported means the allowlist admits the pair; check the Tested column for on-de
 
 | Device | Model | Chip | Status | Kernel group | Tested |
 | --- | --- | --- | --- | --- | --- |
-| iPhone 15 Pro | iPhone16,1 | A17 Pro | Supported | 2e7a50e8 (2 models) | no |
-| iPhone 16 Pro | iPhone17,1 | A18 Pro | Supported | 35534b91 (4 models) | no |
-| iPhone 17 Pro | iPhone18,1 | A19 Pro | Supported | 5398a519 (3 models) | no |
-| iPhone 13 Pro | iPhone14,2 | A15 | Supported | a7fab2f6 (4 models) | no |
-| iPhone 14 Pro | iPhone15,2 | A16 | Supported | b682c781 (2 models) | no |
-| iPhone 15 Pro Max | iPhone16,2 | A17 Pro | Supported | 2e7a50e8 (2 models) | no |
-| iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Supported | 35534b91 (4 models) | no |
-| iPhone 17 Pro Max | iPhone18,2 | A19 Pro | Supported | 5398a519 (3 models) | no |
-| iPhone 13 Pro Max | iPhone14,3 | A15 | Supported | a7fab2f6 (4 models) | no |
-| iPhone 14 Pro Max | iPhone15,3 | A16 | Supported | b682c781 (2 models) | no |
-| iPhone 16 | iPhone17,3 | A18 | Supported | 35534b91 (4 models) | no |
-| iPhone 17 | iPhone18,3 | A19 | Supported | 5398a519 (3 models) | no |
-| iPhone 13 mini | iPhone14,4 | A15 | Supported | a7fab2f6 (4 models) | no |
-| iPhone 15 | iPhone15,4 | A16 | Supported | 3d8ae57f (2 models) | no |
-| iPhone 16 Plus | iPhone17,4 | A18 | Supported | 35534b91 (4 models) | no |
-| iPhone Air | iPhone18,4 | A19 Pro | Supported | b006d351 (1 model) | no |
-| iPhone 13 | iPhone14,5 | A15 | Supported | a7fab2f6 (4 models) | no |
-| iPhone 15 Plus | iPhone15,5 | A16 | Supported | 3d8ae57f (2 models) | no |
-| iPhone 16e | iPhone17,5 | A18 | Supported | 81809bdf (1 model) | no |
-| iPhone 17e | iPhone18,5 | A19 | Supported | cee852de (1 model) | no |
-| iPhone SE (3rd generation) | iPhone14,6 | A15 | Supported | 3eff9377 (1 model) | no |
-| iPhone 14 | iPhone14,7 | A15 | Supported | 018e3b06 (2 models) | no |
-| iPhone 14 Plus | iPhone14,8 | A15 | Supported | 018e3b06 (2 models) | no |
 | iPhone 12 mini | iPhone13,1 | A14 | Experimental | a6954d40 (4 models) | no |
+| iPhone 15 Pro | iPhone16,1 | A17 Pro | Experimental | 2e7a50e8 (2 models) | no |
+| iPhone 16 Pro | iPhone17,1 | A18 Pro | Experimental | 35534b91 (4 models) | no |
+| iPhone 17 Pro | iPhone18,1 | A19 Pro | Experimental | 5398a519 (3 models) | no |
 | iPhone 12 | iPhone13,2 | A14 | Experimental | a6954d40 (4 models) | no |
+| iPhone 13 Pro | iPhone14,2 | A15 | Experimental | a7fab2f6 (4 models) | no |
+| iPhone 14 Pro | iPhone15,2 | A16 | Experimental | b682c781 (2 models) | no |
+| iPhone 15 Pro Max | iPhone16,2 | A17 Pro | Experimental | 2e7a50e8 (2 models) | no |
+| iPhone 16 Pro Max | iPhone17,2 | A18 Pro | Experimental | 35534b91 (4 models) | no |
+| iPhone 17 Pro Max | iPhone18,2 | A19 Pro | Experimental | 5398a519 (3 models) | no |
 | iPhone 18 Pro | iPhone19,2 | A20 Pro | Experimental | a67e89ac (2 models) | no |
 | iPhone 12 Pro | iPhone13,3 | A14 | Experimental | a6954d40 (4 models) | no |
+| iPhone 13 Pro Max | iPhone14,3 | A15 | Experimental | a7fab2f6 (4 models) | no |
+| iPhone 14 Pro Max | iPhone15,3 | A16 | Experimental | b682c781 (2 models) | no |
+| iPhone 16 | iPhone17,3 | A18 | Experimental | 35534b91 (4 models) | no |
+| iPhone 17 | iPhone18,3 | A19 | Experimental | 5398a519 (3 models) | no |
 | iPhone 18 Pro Max (US) | iPhone19,3 | A20 Pro | Experimental | d453b3c3 (1 model) | no |
 | iPhone 12 Pro Max | iPhone13,4 | A14 | Experimental | a6954d40 (4 models) | no |
+| iPhone 13 mini | iPhone14,4 | A15 | Experimental | a7fab2f6 (4 models) | no |
+| iPhone 15 | iPhone15,4 | A16 | Experimental | 3d8ae57f (2 models) | no |
+| iPhone 16 Plus | iPhone17,4 | A18 | Experimental | 35534b91 (4 models) | no |
+| iPhone Air | iPhone18,4 | A19 Pro | Experimental | b006d351 (1 model) | no |
+| iPhone 13 | iPhone14,5 | A15 | Experimental | a7fab2f6 (4 models) | no |
+| iPhone 15 Plus | iPhone15,5 | A16 | Experimental | 3d8ae57f (2 models) | no |
+| iPhone 16e | iPhone17,5 | A18 | Experimental | 81809bdf (1 model) | no |
+| iPhone 17e | iPhone18,5 | A19 | Experimental | cee852de (1 model) | no |
+| iPhone SE (3rd generation) | iPhone14,6 | A15 | Experimental | 3eff9377 (1 model) | no |
+| iPhone 14 | iPhone14,7 | A15 | Experimental | 018e3b06 (2 models) | no |
 | iPhone 18 Pro Max | iPhone19,7 | A20 Pro | Experimental | a67e89ac (2 models) | no |
+| iPhone 14 Plus | iPhone14,8 | A15 | Experimental | 018e3b06 (2 models) | no |
 | iPhone 11 | iPhone12,1 | A13 | Blocked: no ANE carrier plan | fdaf5ccc (1 model) | no |
 | iPhone 11 Pro | iPhone12,3 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
 | iPhone 11 Pro Max | iPhone12,5 | A13 | Blocked: no ANE carrier plan | 51876a9d (2 models) | no |
@@ -238,18 +239,17 @@ Kernel access and tools that change files only; tweaks don't work there.
 
 | Build | Status | Devices |
 | --- | --- | --- |
-| `24A5355q` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
-| `24A5370h` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
-| `24A5380h` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
-| `24A5390f` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24A5355q` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24A5370h` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24A5380h` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24A5390f` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
 | `24A5408d` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
 | `24A5418b` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
 | `24A5424a` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
 | `24A5430a` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
-| `24B5084k` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
-| `24B5089g` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
-| `24B5089g` | Supported | iPhone 16 Pro Max |
-| `24B5099f` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24B5084k` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24B5089g` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
+| `24B5099f` | Blocked: beta without profile | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
 | `24B5110a` | Beta: file tools | iPhone 11, iPhone 11 Pro, iPhone 11 Pro Max, iPhone 12, iPhone 12 Pro, iPhone 12 Pro Max, iPhone 12 mini, iPhone 13, iPhone 13 Pro, iPhone 13 Pro Max, iPhone 13 mini, iPhone 14, iPhone 14 Plus, iPhone 14 Pro, iPhone 14 Pro Max, iPhone 15, iPhone 15 Plus, iPhone 15 Pro, iPhone 15 Pro Max, iPhone 16, iPhone 16 Plus, iPhone 16 Pro, iPhone 16 Pro Max, iPhone 16e, iPhone 17, iPhone 17 Pro, iPhone 17 Pro Max, iPhone 17e, iPhone 18 Pro, iPhone 18 Pro Max, iPhone 18 Pro Max (US), iPhone Air, iPhone SE (2020), iPhone SE (3rd generation) |
 
 <!-- support-matrix end -->

@@ -6,12 +6,11 @@ Cylinder's page effects on iOS 27: your home screen turns, bends or flies apart 
 
 | Version | Based on | iOS supported by Cyanide |
 | --- | --- | --- |
-| 1.0.0 | Cyanide 2.0.8 (Beta 6) | 27.0 to 27.2.1, [selected models](SUPPORT-MATRIX.md) |
+| 1.1.0 (beta) | Cyanide 2.0.9 (Beta 7) | 27.0 to 27.2.1, [selected models](SUPPORT-MATRIX.md) |
 
 - **All 62 of Cylinder's effects**, from the original scripts, and nine more. Combine as many as you like.
 - **See it first.** The effect list has a live preview.
 - **Follows your finger** both ways, and does nothing while the home screen is still.
-- **Snow** is included too: snowfall over your icons, as light or heavy as you want.
 - **Nothing permanent.** Changes live in memory, and a respring removes them.
 
 > **Back up first.** Cyanide modifies the running system, so a run can crash or restart your iPhone. Keep Cyanide open and the screen on until it says the run is finished.
@@ -20,7 +19,7 @@ Cylinder's page effects on iOS 27: your home screen turns, bends or flies apart 
 
 | | |
 | --- | --- |
-| On a phone | Cube, with an earlier build, on iPhone 18 Pro Max with iOS 27.0.1. **This version, the other effects and Snow have not been run on a phone yet.** |
+| On a phone | This version, with the Cylinder and Cube effects, on an iPhone 18 Pro Max with iOS 27.0.1. **The other effects have not been run on a phone yet.** |
 | On a Mac | Every effect, played back by Core Animation and compared with its script, then applied to a stand-in home screen and removed again |
 | Other iOS 27 versions | The system methods it uses were checked in iOS 27.0.1, and [Apple's changes](https://github.com/blacktop/ipsw-diffs) from 27.0 beta 1 to 27.2.1 don't touch them. Not run on those versions. |
 
@@ -29,9 +28,10 @@ If something it needs is missing, it stops and changes nothing. Reports from oth
 ## Install
 
 1. Download the IPA from [Releases](https://github.com/vishalvinjapuri/ios-cylinder/releases/latest).
-2. Install it with Sideloadly, signed with your own Apple ID. If you already sideloaded Cyanide, use the same Apple ID and bundle ID to update it in place.
+2. If you already use Cyanide, close it and restart your iPhone.
+3. Install the IPA with Sideloadly, signed with your own Apple ID. To update Cyanide in place, use the same Apple ID and bundle ID as before.
 
-This is a modified copy of the whole Cyanide app, and also has [Carrier Alias](https://github.com/vishalvinjapuri/ios-carrier-alias). Updating to an official Cyanide version without these tweaks removes them.
+This is a modified copy of the whole Cyanide app. Updating to an official Cyanide version without Cylinder removes it. It has been [proposed for Cyanide](https://github.com/kolbicz/Cyanide-terminus/pull/240).
 
 ## Use
 
@@ -59,7 +59,6 @@ Cyanide can't load code into SpringBoard, so Cylinder can't run there. Instead t
 
 - [`cylinder_recorder.m`](Cyanide/tweaks/cylinder_recorder.m) runs the scripts and picks the keyframes.
 - [`cylinder.m`](Cyanide/tweaks/cylinder.m) hands them to SpringBoard and ties them to the scroll position.
-- [`snow.m`](Cyanide/tweaks/snow.m) is Snow.
 
 ## Limits
 

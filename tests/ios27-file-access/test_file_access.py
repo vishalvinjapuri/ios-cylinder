@@ -40,9 +40,14 @@ assert 'available:!ios27_unavailable_tool(@"sysinfo")' in home
 sysinfo = (ROOT / "SystemInfoViewController.m").read_text()
 assert "settings_ensure_explicit_krw_async(self," in body(sysinfo, "- (void)needsExploit")
 assert "AllowingFullExploit:YES" not in sysinfo
-# Neither passcode writes nor Tendies reach the kernel there.
+# Passcode tries the owned plain chown/chmod first; the inode helper is only a
+# fallback for a target whose group the app cannot set itself.
 passcode = (ROOT / "tweaks/passcode_theme.m").read_text()
-assert len(re.findall(r"vnode_apfs_ch(?:mod|own)\(", passcode)) == 2
+for name in ("pt_chmod", "pt_chown"):
+    fn = body(passcode, f"static int {name}(")
+    assert fn.index("file_access_applies() ?") < fn.index("vnode_apfs_ch")
+    assert "rc != 0 && file_access_applies() && terminus_backend_is_ready()" in fn
+assert len(re.findall(r"vnode_apfs_ch(?:mod|own)\(", passcode)) == 4
 assert "file_access_applies()) return NO;" in body((ROOT / "tweaks/tendies.m").read_text(), "static BOOL td_restart_posterboard(void)")
 
 HARNESS = r'''
@@ -52,6 +57,7 @@ static NSString *gRoot; static int gAsked; static BOOL gGrant, gRefused, gCarrie
 BOOL wq_hotdog_supports(NSString *p) { return ![p containsString:@"outside"]; }
 int64_t wq_hotdog_token(NSString *p) { gAsked++; if (!gGrant) return -4; chmod(p.fileSystemRepresentation, 0700); return 7; }
 NSString *wq_hotdog_identity_problem(void) { return nil; }
+NSString *wq_hotdog_signature_problem(void) { return nil; }
 BOOL wq_hotdog_service_refused(void) { return gRefused; }
 BOOL wq_hotdog_has_carrier(void) { return gCarrier; }
 #include "file_access_under_test.m"

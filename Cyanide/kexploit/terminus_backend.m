@@ -759,7 +759,9 @@ static uint64_t TerminusAllprocStatic(const char *identifier)
     // iPhone 15 Pro and 15 Pro Max share one kernelcache.
     if (strcmp(identifier, "iphone16,1-24A446") == 0 ||
         strcmp(identifier, "iphone16,2-24A446") == 0) {
-        return 0xfffffff00b31da48ULL;
+        // Exact 24A446 profiles: the same value is recorded for the
+        // iPhone 16 Pro/Pro Max on 24A435, 24A437 and 24A446.
+        return 0xfffffff00b364580ULL;
     }
     // iPhone 15 Pro, 27.2.1: from PR #163 by RyoKamui, run on that model.
     if (strcmp(identifier, "iphone16,1-24B156") == 0) {
@@ -860,6 +862,12 @@ static uint64_t TerminusKernprocGlobalStatic(const char *identifier)
     // PR #163 by RyoKamui, run on that model.
     if (identifier && strcmp(identifier, "iphone16,1-24B156") == 0) {
         return 0xfffffff007da34a0ULL;
+    }
+    // iPhone 15 Pro and 15 Pro Max on 24A446: exact-build profiles for
+    // 24A435, 24A437 and 24A446 all give the same kernproc global.
+    if (identifier && (strcmp(identifier, "iphone16,1-24A446") == 0 ||
+                       strcmp(identifier, "iphone16,2-24A446") == 0)) {
+        return 0xfffffff007d93358ULL;
     }
     if (identifier && strcmp(identifier, "iphone18,3-24B119") == 0) {
         return 0xfffffe0007f14fa8ULL;

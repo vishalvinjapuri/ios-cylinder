@@ -27,6 +27,9 @@ FOUNDATION_EXPORT void CyanideDisplayVerbatim(void (^display)(void));
 /// before UIApplicationMain.
 FOUNDATION_EXPORT void CyanideLanguageInstall(void);
 
+/// Valid explicit override, or nil when following the system.
+FOUNDATION_EXPORT NSString * _Nullable CyanideLanguageOverride(void);
+
 /// Active supported language code. Follows the system when no override is stored.
 FOUNDATION_EXPORT NSString *CyanideLanguageCurrentCode(void);
 FOUNDATION_EXPORT NSString *CyanideLanguageSystemCode(void);

@@ -193,14 +193,6 @@
 		<string>Giới hạn 3 ứng dụng</string>
 		<key>@_kolbicz</key>
 		<string>@_kolbicz</string>
-		<key>A18 bounded search</key>
-		<string>Tìm kiếm giới hạn trên A18</string>
-		<key>A18 exploit path</key>
-		<string>Phương thức khai thác A18</string>
-		<key>A18 interleaved search</key>
-		<string>Tìm kiếm xen kẽ trên A18</string>
-		<key>A18 memory shaping</key>
-		<string>Điều chỉnh bố trí bộ nhớ A18</string>
 		<key>About</key>
 		<string>Giới thiệu</string>
 		<key>Access</key>
@@ -1019,8 +1011,6 @@
 		<string>Chế độ giám sát</string>
 		<key>Switch to Fastest</key>
 		<string>Chuyển sang Nhanh nhất</string>
-		<key>Switch to pe_v3</key>
-		<string>Chuyển sang pe_v3</string>
 		<key>Switcher style</key>
 		<string>Kiểu trình chuyển đổi ứng dụng</string>
 		<key>System</key>
@@ -1055,8 +1045,6 @@
 		<string>Độ lệch Y phía trên</string>
 		<key>Traffic History</key>
 		<string>Lịch sử lưu lượng mạng</string>
-		<key>Try the pe_v3 exploit path?</key>
-		<string>Thử phương thức khai thác pe_v3?</string>
 		<key>Turn system services off and on</key>
 		<string>Bật/tắt dịch vụ hệ thống</string>
 		<key>Turning Off Location Services</key>

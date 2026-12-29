@@ -36,6 +36,10 @@ bool terminus_sbx_escape(NSString * _Nullable * _Nullable error);
 // Used instead of the 32-byte RMW helpers in vnode.m while Terminus is active.
 int terminus_apfs_chown(const char *path, uid_t uid, gid_t gid);
 int terminus_apfs_chmod(const char *path, mode_t mode);
+// Issues and consumes a read-write sandbox extension for one exact path.
+// Needed on iOS 27 when the broad /private/var token does not cover a
+// protected subtree such as another app's bundle under Bundle/Application.
+bool terminus_sbx_grant_path(const char *path, NSString * _Nullable * _Nullable error);
 
 NS_ASSUME_NONNULL_END
 

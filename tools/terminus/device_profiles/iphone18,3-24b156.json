@@ -36,7 +36,7 @@
       92
     ],
     "scratch_derivation": "prelink-tail: final 0x3000 bytes of the outer BootKC writable segment",
-    "remote_call_offsets": "docs/IPHONE18_3_24B156.md",
+    "remote_call_offsets": "Cyanide/terminus/sources/krw/offsets_24a94425.h (KRWDuoRemoteCallTarget24B156H18_3)",
     "task_shared_region_slide_offset": "0x640"
   },
   "runtime_validated": false,

@@ -222,7 +222,7 @@ class ForceEnabledUITests(unittest.TestCase):
         self.assertIn("if (!daemon_catalog_ota_disable_supported()) {", status)
         writer = function_body(self.ota, "bool darksword_ota_set_disabled(bool disabled)")
         guard = writer.index("if (disabled && !daemon_catalog_ota_disable_supported())")
-        krw = writer.index("if (!kexploit_krw_ready())")
+        krw = writer.index("if (!kernel_session_ready())")
         self.assertLess(krw, guard, "refuse before any plist or cleanup work")
         self.assertIn("launchd ignores the disabled entries", writer)
 

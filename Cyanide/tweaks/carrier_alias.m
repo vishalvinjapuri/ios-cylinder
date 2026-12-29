@@ -194,7 +194,8 @@ static bool ca_find_target(CATarget *t)
 #pragma mark - Work on the provider's queue
 
 // Runs [target sel:arg] on the provider's own queue, where it reads and writes
-// its contexts, and waits for it.
+// its contexts, and waits for it. The wait is limited: SpringBoard is held while
+// we wait, so a busy provider must not hang it.
 static bool ca_run_on_queue(uint64_t opQueue, uint64_t target, const char *selName, uint64_t arg)
 {
     uint64_t alloc = r_msg2(r_class("NSInvocationOperation"), "alloc", 0, 0, 0, 0);
@@ -205,8 +206,15 @@ static bool ca_run_on_queue(uint64_t opQueue, uint64_t target, const char *selNa
     r_msg2(opQueue, "addOperation:", op, 0, 0, 0);
     bool ok = r_last_call_ok();
     if (ok) {
-        r_msg2(opQueue, "waitUntilAllOperationsAreFinished", 0, 0, 0, 0);
-        ok = r_last_call_ok();
+        bool finished = false;
+        for (int i = 0; i < 60 && ok && !finished; i++) {
+            uint64_t left = r_msg2(opQueue, "operationCount", 0, 0, 0, 0);
+            ok = r_last_call_ok();
+            finished = ok && left == 0;
+            if (ok && !finished) usleep(50000);
+        }
+        if (!finished) printf("[CARRIER] the carrier name provider is busy; gave up waiting\n");
+        ok = finished;
     }
     r_release(op);
     return ok;

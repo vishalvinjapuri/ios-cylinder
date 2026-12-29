@@ -198,7 +198,7 @@ int procmgr_stats(int pid, uint64_t *residentBytes, uint64_t *cpuNs);
 // Everything the Process Viewer needs for one row, read from the proc pointer
 // procmgr_list() already found — no per-call allproc walk (procmgr_pstat_krw /
 // procmgr_stats / procmgr_suspend_count each re-walk the whole list) and no
-// per-call kexploit_krw_ready() probe. The caller must have verified KRW once
+// per-call kernel_session_ready() probe. The caller must have verified KRW once
 // for the pass. The pointer is re-validated (p_pid must still equal pid)
 // before anything else is read; returns false when it no longer names pid or
 // its task guard fails (exited / recycled / tearing down) — the row should then

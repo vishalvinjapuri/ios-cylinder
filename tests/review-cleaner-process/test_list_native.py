@@ -40,7 +40,7 @@ static bool kaddr_is_mapped(uint64_t address, uint32_t size) {
 }
 static bool pm_proc_readable(uint64_t address) { return index_of(address) >= 0 || address == head; }
 static bool pm_list_ensure_ksafe_gate(void) { return true; }
-static bool kexploit_krw_ready(void) { return true; }
+static bool kernel_session_ready(void) { return true; }
 static void krw_set_nonfatal(bool value) { (void)value; }
 static uint64_t krw_op_error_count(void) { return errors; }
 static bool krw_batch_begin(void) { return true; }

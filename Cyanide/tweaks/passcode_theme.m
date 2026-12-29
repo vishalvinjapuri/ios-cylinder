@@ -18,11 +18,11 @@
 
 #import "../LogTextView.h"
 #import "../SBLArchiveExtractor.h"
-#import "../kexploit/kexploit_opa334.h"
-#import "../kexploit/persistence.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/vnode.h"
 #import "../utils/sandbox.h"
 #import "../utils/file_access.h"
+#import "../kexploit/terminus_backend.h"
 
 #import <errno.h>
 #import <fcntl.h>
@@ -93,16 +93,38 @@ static double pt_cache_now(void)
     return (double)clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000000000.0;
 }
 
-// Ownership and modes. On iOS 27 the keypad art belongs to mobile, as Cyanide
-// does, and the kernel inode writes aren't ported there: plain calls do.
+// Ownership and modes. The keypad art is usually mobile-owned, but its group
+// can differ from the app's. A plain chown/chmod is tried first; if the
+// process can't set the group (or the kernel refuses), the APFS inode helper
+// applies the same change. This is what keeps a temp file's identity equal to
+// the original without needing uid 0. Only with kernel access open: otherwise
+// the helper would take its pre-iOS 27 kernel path.
 static int pt_chmod(const char *path, mode_t mode)
 {
-    return file_access_applies() ? chmod(path, mode & 07777) : vnode_apfs_chmod(path, mode);
+    int rc = file_access_applies() ? chmod(path, mode & 07777) : vnode_apfs_chmod(path, mode);
+    if (rc != 0 && file_access_applies() && terminus_backend_is_ready()) {
+        int plainErrno = errno;
+        rc = vnode_apfs_chmod(path, mode);
+        if (rc != 0) {
+            log_user("[PASSCODE] chmod %s failed errno=%d; APFS fallback failed.\n",
+                     path, plainErrno);
+        }
+    }
+    return rc;
 }
 
 static int pt_chown(const char *path, uid_t uid, gid_t gid)
 {
-    return file_access_applies() ? chown(path, uid, gid) : vnode_apfs_chown(path, uid, gid);
+    int rc = file_access_applies() ? chown(path, uid, gid) : vnode_apfs_chown(path, uid, gid);
+    if (rc != 0 && file_access_applies() && terminus_backend_is_ready()) {
+        int plainErrno = errno;
+        rc = vnode_apfs_chown(path, uid, gid);
+        if (rc != 0) {
+            log_user("[PASSCODE] chown %s to %u:%u failed errno=%d; APFS fallback failed.\n",
+                     path, (unsigned)uid, (unsigned)gid, plainErrno);
+        }
+    }
+    return rc;
 }
 
 // Caller must hold g_pt_cache_lock.
@@ -405,10 +427,17 @@ static bool pt_write_data_to_target(NSData *data,
                                     NSString *targetPath,
                                     NSMutableDictionary<NSString *, NSNumber *> *lockedDirs)
 {
-    if (data.length == 0 || targetPath.length == 0) return false;
+    if (data.length == 0 || targetPath.length == 0) {
+        log_user("[PASSCODE] Internal error: empty art or target path.\n");
+        return false;
+    }
 
     NSString *dir = targetPath.stringByDeletingLastPathComponent;
-    if (dir.length == 0) return false;
+    if (dir.length == 0) {
+        log_user("[PASSCODE] Could not determine the keypad folder for %s.\n",
+                 targetPath.UTF8String);
+        return false;
+    }
 
     struct stat dirStat = {0};
     if (stat(dir.UTF8String, &dirStat) != 0) {
@@ -607,9 +636,8 @@ static bool pt_prepare_sandbox(void)
         NSString *message = nil;
         if (file_access_ensure(&message) &&
             file_access_ensure_path(@"/private/var/mobile/Library/Caches")) return true;
-        log_user("[PASSCODE] Failed: %s\n",
+        log_user("[PASSCODE] hotd0g file access failed: %s; trying Terminus.\n",
                  (message ?: @"iOS refused access to the keypad folder.").UTF8String);
-        return false;
     }
 
     if (check_sandbox_var_rw() == 0) {
@@ -617,34 +645,9 @@ static bool pt_prepare_sandbox(void)
         return true;
     }
 
-    if (krw_persistence_consume_launchd_root_file_token() &&
-        check_sandbox_var_rw() == 0) {
-        printf("[PASSCODE] sandbox ok via launchd root file token\n");
-        return true;
-    }
-
     if (patch_sandbox_ext() == 0 && check_sandbox_var_rw() == 0) {
         printf("[PASSCODE] sandbox ok via patch_sandbox_ext\n");
         return true;
-    }
-
-    static const char *donors[] = {
-        "cfprefsd",
-        "SpringBoard",
-        "backboardd",
-        "mobilephone",
-        "sysdiagnosed",
-        "softwareupdateservicesd",
-        "mobile_installation_proxy",
-        "installd",
-        NULL,
-    };
-
-    for (int i = 0; donors[i]; i++) {
-        if (borrow_sandbox_ext(donors[i]) == 0 && check_sandbox_var_rw() == 0) {
-            printf("[PASSCODE] sandbox ok via borrow_sandbox_ext(%s)\n", donors[i]);
-            return true;
-        }
     }
 
     printf("[PASSCODE] could not unlock /private/var rw access\n");
@@ -1547,7 +1550,7 @@ bool settings_passcode_apply_digits(NSDictionary<NSString *, NSData *> *digits)
         return false;
     }
 
-    if (!file_access_applies() && !kexploit_krw_ready()) {
+    if (!file_access_applies() && !kernel_session_ready()) {
         pt_set_summary(@"Kernel primitives are not active.");
         log_user("[PASSCODE] Failed: kernel primitives are not active. Run the chain first.\n");
         return false;
@@ -1706,7 +1709,7 @@ bool settings_passcode_restore_originals(NSString *basePath)
     // Same as apply: work from the real keypad state, not from cache.
     settings_passcode_invalidate_caches();
 
-    if (!file_access_applies() && !kexploit_krw_ready()) {
+    if (!file_access_applies() && !kernel_session_ready()) {
         pt_set_summary(@"Kernel primitives are not active.");
         log_user("[PASSCODE] Failed: kernel primitives are not active. Run the chain first.\n");
         return false;

@@ -62,6 +62,10 @@ typedef NS_ENUM(NSInteger, RepoTweaksRefreshStatus) {
 
 void repotweaks_refresh_all_sources(void (^completion)(RepoTweaksRefreshStatus status,
                                                        NSArray<NSString *> *messages));
+// Whether a refresh of all sources is running, and whether the last refresh of
+// one source failed since the app was opened. Main thread only.
+BOOL repotweaks_refreshing_all_sources(void);
+BOOL repotweaks_last_refresh_failed(NSString *repoURL);
 NSUInteger repotweaks_available_update_count(void);
 NSString *repotweaks_installed_version_key(NSString *repoURL, NSString *tweakId);
 NSTimeInterval repotweaks_seen_timestamp(NSString *repoURL, NSString *tweakId);

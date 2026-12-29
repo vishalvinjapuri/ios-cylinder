@@ -6,9 +6,9 @@
 #import "file_protection.h"
 #import "../LogTextView.h"
 #import "../TaskRop/RemoteCall.h"
-#import "../kexploit/kexploit_opa334.h"
-#import "../kexploit/persistence.h"
+#import "../kexploit/kernel_session.h"
 #import "../kexploit/terminus_backend.h"
+#import "../kexploit/persistence.h"
 #import "../kexploit/krw.h"
 #import "../kexploit/offsets.h"
 #import "../kexploit/vnode.h"
@@ -339,8 +339,8 @@ static bool ota_end_launchd_dir_redirect(OTADirRedirect *redir);
 // path when it is reachable, else a short-lived redirect, as a write would.
 void darksword_ota_retry_pending_dir_restore(void)
 {
-    if (kexploit_krw_ready()) (void)ota_retry_pending_file_restore();
-    if (!ota_pending_dir_restore_mode() || !kexploit_krw_ready()) return;
+    if (kernel_session_ready()) (void)ota_retry_pending_file_restore();
+    if (!ota_pending_dir_restore_mode() || !kernel_session_ready()) return;
     struct stat st = {0};
     if (stat(kOTAPlistDirPath, &st) == 0) {
         (void)ota_retry_pending_dir_restore_via(@(kOTAPlistDirPath));
@@ -1004,37 +1004,9 @@ static bool ota_prepare_local_root_rw(void)
         return true;
     }
 
-    if (krw_persistence_consume_launchd_root_file_token() &&
-        check_sandbox_var_rw() == 0) {
-        printf("[OTA] launchd root file token allows /private/var read/write\n");
-        return true;
-    }
-
     if (patch_sandbox_ext() == 0 && check_sandbox_var_rw() == 0) {
         printf("[OTA] sandbox root rw patch ok\n");
         return true;
-    }
-    printf("[OTA] sandbox root rw patch failed; trying extension donors\n");
-
-    const char *donors[] = {
-        "sysdiagnosed",
-        "softwareupdateservicesd",
-        "mobile_installation_proxy",
-        "installd",
-        "cfprefsd",
-        NULL,
-    };
-
-    for (int i = 0; donors[i]; i++) {
-        if (borrow_sandbox_ext(donors[i]) != 0) {
-            continue;
-        }
-        if (check_sandbox_var_rw() == 0) {
-            printf("[OTA] borrowed sandbox extensions from %s\n", donors[i]);
-            return true;
-        }
-        printf("[OTA] borrowed %s extensions but /private/var rw is still denied\n",
-               donors[i]);
     }
 
     return false;
@@ -1181,7 +1153,7 @@ NSDictionary<NSString *, id> *launchd_disabled_read(void)
 // writable, otherwise through the launchd directory redirect.
 bool launchd_disabled_apply(NSDictionary<NSString *, NSNumber *> *changes)
 {
-    if (!kexploit_krw_ready()) {
+    if (!kernel_session_ready()) {
         printf("[DAEMONS] refusing plist edit: KRW is not active/recovered\n");
         return false;
     }
@@ -1246,7 +1218,7 @@ bool launchd_disabled_apply(NSDictionary<NSString *, NSNumber *> *changes)
 
 bool darksword_ota_set_disabled(bool disabled)
 {
-    if (!kexploit_krw_ready()) {
+    if (!kernel_session_ready()) {
         ota_note_error(@"refusing plist edit: KRW is not active/recovered. Run the chain first.");
         return false;
     }
@@ -1268,7 +1240,7 @@ bool darksword_ota_set_disabled(bool disabled)
         }
     }
 
-    if (disabled || !krw_persistence_launchd_holds_krw()) {
+    if (disabled || !krw_persistence_helper_available()) {
         // Live KRW: try direct /private/var access first for both directions.
         bool noRootAccess = false;
         bool plistOK = ota_set_local_with_launchd_krw(disabled, &noRootAccess);

@@ -36,12 +36,12 @@ class CachedTokenReadTests(unittest.TestCase):
 
     def test_ota_and_daemon_reads_do_not_require_krw(self):
         ota_read = body(self.ota, "int darksword_ota_read_disabled(void)")
-        self.assertNotIn("kexploit_krw_ready()", ota_read)
+        self.assertNotIn("kernel_session_ready()", ota_read)
         self.assertLess(ota_read.index("ota_prepare_local_root_rw()"),
                         ota_read.index("ota_read_disabled_plist_strict("))
         self.assertIn("return -2;", ota_read)
         daemon_read = body(self.ota, "NSDictionary<NSString *, id> *launchd_disabled_read(void)")
-        self.assertNotIn("kexploit_krw_ready()", daemon_read)
+        self.assertNotIn("kernel_session_ready()", daemon_read)
         self.assertIn("ota_prepare_local_root_rw()", daemon_read)
         self.assertIn("cached root tokens", self.ota_h)
         # The Settings status read tries tokens first, then recovers once.
@@ -70,7 +70,7 @@ class CachedTokenReadTests(unittest.TestCase):
                       supervision)
         self.assertIn(": settings_daemons_kernel_ready(allowFullExploit, &message);", supervision)
         # The Terminus branch of the helper contains no fresh-exploit call.
-        terminus_branch = helper[:helper.index("if (settings_ensure_kexploit_for_read() && kexploit_krw_ready()) return YES;")]
+        terminus_branch = helper[:helper.index("if (settings_ensure_kexploit_for_read() && kernel_session_ready()) return YES;")]
         self.assertNotIn("settings_ensure_kexploit()", terminus_branch)
 
     def test_supervision_read_skips_the_krw_preflight(self):

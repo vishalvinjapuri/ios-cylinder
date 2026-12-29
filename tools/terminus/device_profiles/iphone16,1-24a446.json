@@ -104,7 +104,7 @@
   "remotecall": {
     "target": "RCDemoTargetX1Phone24A446",
     "duo_target": "KRWDuoRemoteCallTarget24A446H18Phone16",
-    "allproc": "0xfffffff00b31da48",
+    "allproc": "0xfffffff00b364580",
     "pid_hash_descriptor": "0xfffffff00b3a4208",
     "platform_task_policy": "0 (unresolved); bypass skipped",
     "thread_control_port": "0x448",

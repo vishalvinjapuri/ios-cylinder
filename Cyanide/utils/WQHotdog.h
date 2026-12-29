@@ -94,6 +94,14 @@ BOOL wq_hotdog_service_refused(void);
 // app not registered yet): the reason, for the user. nil otherwise.
 NSString *wq_hotdog_identity_problem(void);
 
+// Checks the install's signing identity now, without waiting for the Shortcuts
+// service to cut a connection: nil when the application-identifier and signing
+// identifier look usable for hotd0g, otherwise the reason for the user.
+// Some signers change one identifier but not the other, and the service then
+// refuses every hotd0g request. A signature without an application-identifier
+// isn't reported here: iOS 27 can still accept it.
+NSString * _Nullable wq_hotdog_signature_problem(void);
+
 // The folder's children as full paths (like wq_enumerate), listed after
 // hotd0g granted the folder (nil when hotd0g can't reach it). This is what
 // replaces the multi-hour inode scan on iOS 18: the container parents become

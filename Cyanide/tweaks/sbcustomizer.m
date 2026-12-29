@@ -85,18 +85,264 @@ static bool patch_list_model_grid(uint64_t listView, const char *tag, int cols, 
     return afterGrid == newGrid;
 }
 
+// Resolve the Dock's SBIconListView across iOS versions. On iOS 27 / foldable
+// layouts (e.g. iPhone Duo), iconManager.dockListView and iconCtrl.dockListView
+// can both return nil while rootFolderController.rootFolderView still exposes
+// dockListView or dockView.dockListView, or a floatingDockViewController holds
+// userIconListView.
+static uint64_t resolve_dock_list_view(uint64_t mgr, uint64_t iconCtrl)
+{
+    uint64_t dock = mgr ? try_msg0(mgr, "dockListView") : 0;
+    if (r_is_objc_ptr(dock)) return dock;
+
+    dock = iconCtrl ? try_msg0(iconCtrl, "dockListView") : 0;
+    if (r_is_objc_ptr(dock)) return dock;
+
+    uint64_t root = mgr ? try_msg0(mgr, "rootFolderController") : 0;
+    if (!r_is_objc_ptr(root) && iconCtrl) root = try_msg0(iconCtrl, "rootFolderController");
+    uint64_t rootView = r_is_objc_ptr(root) ? try_msg0(root, "rootFolderView") : 0;
+    if (r_is_objc_ptr(rootView)) {
+        dock = try_msg0(rootView, "dockListView");
+        if (r_is_objc_ptr(dock)) {
+            printf("[SBC] dock: resolved via rootFolderView.dockListView\n");
+            return dock;
+        }
+        uint64_t dockView = try_msg0(rootView, "dockView");
+        if (r_is_objc_ptr(dockView)) {
+            dock = try_msg0(dockView, "dockListView");
+            if (r_is_objc_ptr(dock)) {
+                printf("[SBC] dock: resolved via rootFolderView.dockView.dockListView\n");
+                return dock;
+            }
+        }
+    }
+
+    uint64_t fdc = mgr ? try_msg0(mgr, "floatingDockViewController") : 0;
+    if (!r_is_objc_ptr(fdc) && root) fdc = try_msg0(root, "floatingDockViewController");
+    if (!r_is_objc_ptr(fdc) && iconCtrl) fdc = try_msg0(iconCtrl, "floatingDockViewController");
+    if (r_is_objc_ptr(fdc)) {
+        uint64_t fdv = try_msg0(fdc, "floatingDockView");
+        if (r_is_objc_ptr(fdv)) {
+            dock = try_msg0(fdv, "userIconListView");
+            if (r_is_objc_ptr(dock)) {
+                printf("[SBC] dock: resolved via floatingDockView.userIconListView\n");
+                return dock;
+            }
+        }
+        dock = try_msg0(fdc, "userIconListView");
+        if (r_is_objc_ptr(dock)) {
+            printf("[SBC] dock: resolved via floatingDockViewController.userIconListView\n");
+            return dock;
+        }
+    }
+
+    printf("[SBC] dock: probe mgr=0x%llx root=0x%llx rootView=0x%llx fdc=0x%llx\n",
+           mgr, root, rootView, fdc);
+    return 0;
+}
+
+static bool patch_dock_layout_cfg(uint64_t cfg, int dockIcons, const char *label)
+{
+    if (!r_is_objc_ptr(cfg)) return false;
+    bool ok = false;
+    uint64_t curPCols = r_responds(cfg, "numberOfPortraitColumns") ? r_msg2(cfg, "numberOfPortraitColumns", 0, 0, 0, 0) : 0;
+    uint64_t curPRows = r_responds(cfg, "numberOfPortraitRows") ? r_msg2(cfg, "numberOfPortraitRows", 0, 0, 0, 0) : 0;
+    uint64_t curLCols = r_responds(cfg, "numberOfLandscapeColumns") ? r_msg2(cfg, "numberOfLandscapeColumns", 0, 0, 0, 0) : 0;
+    uint64_t curLRows = r_responds(cfg, "numberOfLandscapeRows") ? r_msg2(cfg, "numberOfLandscapeRows", 0, 0, 0, 0) : 0;
+    printf("[SBC] scene-dock: %s before portrait=%llux%llu landscape=%llux%llu\n",
+           label,
+           (unsigned long long)curPCols, (unsigned long long)curPRows,
+           (unsigned long long)curLCols, (unsigned long long)curLRows);
+    if (curPCols > 1 && curPRows == 1 && r_responds(cfg, "setNumberOfPortraitColumns:")) {
+        r_msg2(cfg, "setNumberOfPortraitColumns:", (uint64_t)dockIcons, 0, 0, 0);
+        ok = r_last_call_ok() || ok;
+        printf("[SBC] scene-dock: %s portraitCols %llu -> %d\n", label, (unsigned long long)curPCols, dockIcons);
+    } else if (curPRows > 1 && r_responds(cfg, "setNumberOfPortraitRows:")) {
+        r_msg2(cfg, "setNumberOfPortraitRows:", (uint64_t)dockIcons, 0, 0, 0);
+        ok = r_last_call_ok() || ok;
+        printf("[SBC] scene-dock: %s portraitRows %llu -> %d\n", label, (unsigned long long)curPRows, dockIcons);
+        if (curPCols > 1 && r_responds(cfg, "setNumberOfPortraitColumns:")) {
+            r_msg2(cfg, "setNumberOfPortraitColumns:", 1, 0, 0, 0);
+            printf("[SBC] scene-dock: %s portraitCols %llu -> 1 (vertical)\n", label, (unsigned long long)curPCols);
+        }
+    }
+    if (curLCols > 1 && curLRows == 1 && r_responds(cfg, "setNumberOfLandscapeColumns:")) {
+        r_msg2(cfg, "setNumberOfLandscapeColumns:", (uint64_t)dockIcons, 0, 0, 0);
+        ok = r_last_call_ok() || ok;
+        printf("[SBC] scene-dock: %s landscapeCols %llu -> %d\n", label, (unsigned long long)curLCols, dockIcons);
+    } else if (curLRows > 1 && r_responds(cfg, "setNumberOfLandscapeRows:")) {
+        r_msg2(cfg, "setNumberOfLandscapeRows:", (uint64_t)dockIcons, 0, 0, 0);
+        ok = r_last_call_ok() || ok;
+        printf("[SBC] scene-dock: %s landscapeRows %llu -> %d\n", label, (unsigned long long)curLRows, dockIcons);
+        if (curLCols > 1 && r_responds(cfg, "setNumberOfLandscapeColumns:")) {
+            r_msg2(cfg, "setNumberOfLandscapeColumns:", 1, 0, 0, 0);
+            printf("[SBC] scene-dock: %s landscapeCols %llu -> 1 (vertical)\n", label, (unsigned long long)curLCols);
+        }
+    }
+    return ok;
+}
+
+static bool patch_all_scene_floating_docks(int dockIcons, uint64_t alreadyPatchedFdc)
+{
+    uint64_t appCls = r_class("UIApplication");
+    uint64_t app = appCls ? r_msg2(appCls, "sharedApplication", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(app) || !r_responds(app, "connectedScenes")) return false;
+    uint64_t set = r_msg2_main_retained(app, "connectedScenes");
+    if (!r_is_objc_ptr(set) || !r_responds(set, "allObjects")) {
+        if (set) release_remote_object(set);
+        return false;
+    }
+    uint64_t arr = r_msg2_main_retained(set, "allObjects");
+    bool anyOK = false;
+    if (r_is_objc_ptr(arr)) {
+        uint64_t sc = r_msg2_main(arr, "count", 0, 0, 0, 0);
+        for (uint64_t i = 0; i < sc && i < 16; i++) {
+            uint64_t scene = r_msg2_main(arr, "objectAtIndex:", i, 0, 0, 0);
+            if (!r_is_objc_ptr(scene) || !r_responds(scene, "floatingDockController")) continue;
+            uint64_t fdcOuter = try_msg0(scene, "floatingDockController");
+            if (!r_is_objc_ptr(fdcOuter)) continue;
+
+            uint64_t fdc = 0;
+            if (r_responds(fdcOuter, "floatingDockViewController")) fdc = try_msg0(fdcOuter, "floatingDockViewController");
+            if (!r_is_objc_ptr(fdc) && r_responds(fdcOuter, "userIconListView")) fdc = fdcOuter;
+            if (!r_is_objc_ptr(fdc) || fdc == alreadyPatchedFdc) continue;
+
+            char sceneTag[32];
+            snprintf(sceneTag, sizeof(sceneTag), "scene[%llu]", (unsigned long long)i);
+
+            uint64_t fdv = r_responds(fdc, "dockView") ? try_msg0(fdc, "dockView") : 0;
+            if (!r_is_objc_ptr(fdv) && r_responds(fdc, "floatingDockView")) fdv = try_msg0(fdc, "floatingDockView");
+            uint64_t dock = r_responds(fdc, "userIconListView") ? try_msg0(fdc, "userIconListView") : 0;
+            if (!r_is_objc_ptr(dock) && r_is_objc_ptr(fdv) && r_responds(fdv, "userIconListView")) {
+                dock = try_msg0(fdv, "userIconListView");
+            }
+
+            uint64_t prov = r_responds(fdc, "listLayoutProvider") ? try_msg0(fdc, "listLayoutProvider") : 0;
+            if (r_is_objc_ptr(prov) && r_responds(prov, "layoutForIconLocation:")) {
+                static const char * const locs[] = { "SBIconLocationDock", "SBIconLocationFloatingDock", NULL };
+                for (int li = 0; locs[li]; li++) {
+                    uint64_t ls = r_cfstr(locs[li]);
+                    uint64_t ll = ls ? r_msg2(prov, "layoutForIconLocation:", ls, 0, 0, 0) : 0;
+                    uint64_t lc = r_is_objc_ptr(ll) ? try_msg0(ll, "layoutConfiguration") : 0;
+                    if (!r_is_objc_ptr(lc)) continue;
+                    char lbl[96];
+                    snprintf(lbl, sizeof(lbl), "%s.prov(%s)", sceneTag, locs[li]);
+                    if (patch_dock_layout_cfg(lc, dockIcons, lbl)) anyOK = true;
+                }
+            }
+            if (r_is_objc_ptr(dock)) {
+                uint64_t layout = try_msg0(dock, "layout");
+                uint64_t cfg = r_is_objc_ptr(layout) ? try_msg0(layout, "layoutConfiguration") : 0;
+                char lbl[96];
+                snprintf(lbl, sizeof(lbl), "%s.dock.cfg", sceneTag);
+                if (patch_dock_layout_cfg(cfg, dockIcons, lbl)) anyOK = true;
+
+                if (r_responds(dock, "setAutomaticallyAdjustsLayoutMetricsToFit:")) {
+                    r_msg2(dock, "setAutomaticallyAdjustsLayoutMetricsToFit:", 1, 0, 0, 0);
+                }
+                uint64_t model = try_msg0(dock, "model");
+                if (!model) model = try_msg0(dock, "iconListModel");
+                if (r_is_objc_ptr(model) && r_responds(model, "gridSize") && r_responds(model, "setGridSize:")) {
+                    uint64_t oldG = r_msg2(model, "gridSize", 0, 0, 0, 0) & 0xffffffffULL;
+                    uint64_t newG = (oldG & 0xffff0000ULL) | (uint64_t)dockIcons;
+                    r_msg2(model, "setGridSize:", newG, 0, 0, 0);
+                    uint64_t afterG = r_msg2(model, "gridSize", 0, 0, 0, 0) & 0xffffffffULL;
+                    printf("[SBC] scene-dock: %s gridSize 0x%llx -> 0x%llx\n",
+                           sceneTag, (unsigned long long)oldG, (unsigned long long)afterG);
+                    if (afterG == newG) anyOK = true;
+                }
+                if (r_responds(dock, "setIconsNeedLayout")) r_perform_main(dock, r_sel("setIconsNeedLayout"), 0, false);
+                if (r_responds(dock, "layoutIconsIfNeeded")) r_perform_main(dock, r_sel("layoutIconsIfNeeded"), 0, false);
+                if (r_responds(dock, "layoutIconsNow")) r_perform_main(dock, r_sel("layoutIconsNow"), 0, false);
+            }
+            if (r_is_objc_ptr(fdv)) {
+                if (r_responds(fdv, "updateMainPlatterMetrics")) r_perform_main(fdv, r_sel("updateMainPlatterMetrics"), 0, false);
+                if (r_responds(fdv, "setNeedsLayout")) r_perform_main(fdv, r_sel("setNeedsLayout"), 0, false);
+                if (r_responds(fdv, "layoutIfNeeded")) r_perform_main(fdv, r_sel("layoutIfNeeded"), 0, false);
+            }
+        }
+        release_remote_object(arr);
+    }
+    release_remote_object(set);
+    return anyOK;
+}
+
 // True when at least one lever verifiably took the new size: the model's grid
 // (read back) or the layout configuration's column count (call completed).
 static bool patch_dock(uint64_t iconCtrl, int dockIcons)
 {
-    bool modelOK = false, cfgOK = false;
+    bool modelOK = false, cfgOK = false, providerOK = false;
     uint64_t mgr = try_msg0(iconCtrl, "iconManager");
     if (!mgr) { printf("[SBC] dock: nil iconManager\n"); return false; }
 
-    uint64_t dock = try_msg0(mgr, "dockListView");
-    if (!dock) dock = try_msg0(iconCtrl, "dockListView");
-    if (!dock) { printf("[SBC] dock: nil dockListView\n"); return false; }
-    disable_list_autofit(dock, "dockListView");
+    // First try the location-based layout provider (SBIconLocationDock and
+    // SBIconLocationFloatingDock), which works even when dockListView is
+    // hidden behind a foldable/floating wrapper.
+    uint64_t provider = try_msg0(mgr, "listLayoutProvider");
+    if (r_is_objc_ptr(provider) && r_responds(provider, "layoutForIconLocation:")) {
+        static const char * const dockLocs[] = {
+            "SBIconLocationDock",
+            "SBIconLocationFloatingDock",
+            NULL
+        };
+        for (int li = 0; dockLocs[li]; li++) {
+            uint64_t dockLoc = r_cfstr(dockLocs[li]);
+            uint64_t locLayout = dockLoc ? r_msg2(provider, "layoutForIconLocation:", dockLoc, 0, 0, 0) : 0;
+            uint64_t locCfg = r_is_objc_ptr(locLayout) ? try_msg0(locLayout, "layoutConfiguration") : 0;
+            if (!r_is_objc_ptr(locCfg)) continue;
+
+            uint64_t curPCols = r_responds(locCfg, "numberOfPortraitColumns") ? r_msg2(locCfg, "numberOfPortraitColumns", 0, 0, 0, 0) : 0;
+            uint64_t curPRows = r_responds(locCfg, "numberOfPortraitRows") ? r_msg2(locCfg, "numberOfPortraitRows", 0, 0, 0, 0) : 0;
+            uint64_t curLCols = r_responds(locCfg, "numberOfLandscapeColumns") ? r_msg2(locCfg, "numberOfLandscapeColumns", 0, 0, 0, 0) : 0;
+            uint64_t curLRows = r_responds(locCfg, "numberOfLandscapeRows") ? r_msg2(locCfg, "numberOfLandscapeRows", 0, 0, 0, 0) : 0;
+            printf("[SBC] dock: provider(%s) before portrait=%llux%llu landscape=%llux%llu\n",
+                   dockLocs[li],
+                   (unsigned long long)curPCols, (unsigned long long)curPRows,
+                   (unsigned long long)curLCols, (unsigned long long)curLRows);
+            if (curPCols > 1 && r_responds(locCfg, "setNumberOfPortraitColumns:")) {
+                r_msg2(locCfg, "setNumberOfPortraitColumns:", (uint64_t)dockIcons, 0, 0, 0);
+                providerOK = providerOK || r_last_call_ok();
+                printf("[SBC] dock: provider(%s) portraitCols %llu -> %d\n", dockLocs[li], (unsigned long long)curPCols, dockIcons);
+            }
+            if (curPRows > 1 && r_responds(locCfg, "setNumberOfPortraitRows:")) {
+                r_msg2(locCfg, "setNumberOfPortraitRows:", (uint64_t)dockIcons, 0, 0, 0);
+                providerOK = providerOK || r_last_call_ok();
+                printf("[SBC] dock: provider(%s) portraitRows %llu -> %d\n", dockLocs[li], (unsigned long long)curPRows, dockIcons);
+            }
+            if (curLCols > 1 && curLRows == 1 && r_responds(locCfg, "setNumberOfLandscapeColumns:")) {
+                r_msg2(locCfg, "setNumberOfLandscapeColumns:", (uint64_t)dockIcons, 0, 0, 0);
+                providerOK = providerOK || r_last_call_ok();
+                printf("[SBC] dock: provider(%s) landscapeCols %llu -> %d\n", dockLocs[li], (unsigned long long)curLCols, dockIcons);
+            } else if (curLRows > 1 && r_responds(locCfg, "setNumberOfLandscapeRows:")) {
+                r_msg2(locCfg, "setNumberOfLandscapeRows:", (uint64_t)dockIcons, 0, 0, 0);
+                providerOK = providerOK || r_last_call_ok();
+                printf("[SBC] dock: provider(%s) landscapeRows %llu -> %d\n", dockLocs[li], (unsigned long long)curLRows, dockIcons);
+                if (curLCols > 1 && r_responds(locCfg, "setNumberOfLandscapeColumns:")) {
+                    r_msg2(locCfg, "setNumberOfLandscapeColumns:", 1, 0, 0, 0);
+                    printf("[SBC] dock: provider(%s) landscapeCols %llu -> 1 (vertical dock)\n", dockLocs[li], (unsigned long long)curLCols);
+                }
+            }
+        }
+    }
+
+    uint64_t dock = resolve_dock_list_view(mgr, iconCtrl);
+    if (!dock) {
+        printf("[SBC] dock: nil dockListView (providerOK=%d)\n", providerOK);
+        return providerOK;
+    }
+
+    uint64_t fdc = mgr ? try_msg0(mgr, "floatingDockViewController") : 0;
+    if (!r_is_objc_ptr(fdc) && iconCtrl) fdc = try_msg0(iconCtrl, "floatingDockViewController");
+    bool isFloatingDock = r_is_objc_ptr(fdc);
+
+    if (isFloatingDock) {
+        if (r_responds(dock, "setAutomaticallyAdjustsLayoutMetricsToFit:")) {
+            r_msg2(dock, "setAutomaticallyAdjustsLayoutMetricsToFit:", 1, 0, 0, 0);
+            printf("[SBC] dock: floatingDock autoFit=YES\n");
+        }
+    } else {
+        disable_list_autofit(dock, "dockListView");
+    }
 
     uint64_t model = try_msg0(dock, "model");
     if (!model) model = try_msg0(dock, "iconListModel");
@@ -116,10 +362,59 @@ static bool patch_dock(uint64_t iconCtrl, int dockIcons)
     uint64_t layout = try_msg0(dock, "layout");
     if (layout) {
         uint64_t cfg = try_msg0(layout, "layoutConfiguration");
-        if (cfg && r_responds(cfg, "setNumberOfPortraitColumns:")) {
+        uint64_t curPCols = r_responds(cfg, "numberOfPortraitColumns") ? r_msg2(cfg, "numberOfPortraitColumns", 0, 0, 0, 0) : 0;
+        uint64_t curPRows = r_responds(cfg, "numberOfPortraitRows") ? r_msg2(cfg, "numberOfPortraitRows", 0, 0, 0, 0) : 0;
+        uint64_t curLCols = r_responds(cfg, "numberOfLandscapeColumns") ? r_msg2(cfg, "numberOfLandscapeColumns", 0, 0, 0, 0) : 0;
+        uint64_t curLRows = r_responds(cfg, "numberOfLandscapeRows") ? r_msg2(cfg, "numberOfLandscapeRows", 0, 0, 0, 0) : 0;
+        printf("[SBC] dock: cfg before portrait=%llux%llu landscape=%llux%llu\n",
+               (unsigned long long)curPCols, (unsigned long long)curPRows,
+               (unsigned long long)curLCols, (unsigned long long)curLRows);
+        if (curPCols > 1 && r_responds(cfg, "setNumberOfPortraitColumns:")) {
             r_msg2(cfg, "setNumberOfPortraitColumns:", (uint64_t)dockIcons, 0, 0, 0);
-            cfgOK = r_last_call_ok();
-            printf("[SBC] dock: portraitColumns -> %d%s\n", dockIcons, cfgOK ? "" : " (reply lost)");
+            cfgOK = r_last_call_ok() || cfgOK;
+            printf("[SBC] dock: portraitColumns %llu -> %d\n", (unsigned long long)curPCols, dockIcons);
+        }
+        if (curPRows > 1 && r_responds(cfg, "setNumberOfPortraitRows:")) {
+            r_msg2(cfg, "setNumberOfPortraitRows:", (uint64_t)dockIcons, 0, 0, 0);
+            cfgOK = r_last_call_ok() || cfgOK;
+            printf("[SBC] dock: portraitRows %llu -> %d\n", (unsigned long long)curPRows, dockIcons);
+        }
+        if (curLCols > 1 && curLRows == 1 && r_responds(cfg, "setNumberOfLandscapeColumns:")) {
+            r_msg2(cfg, "setNumberOfLandscapeColumns:", (uint64_t)dockIcons, 0, 0, 0);
+            cfgOK = r_last_call_ok() || cfgOK;
+            printf("[SBC] dock: landscapeColumns %llu -> %d\n", (unsigned long long)curLCols, dockIcons);
+        } else if (curLRows > 1 && r_responds(cfg, "setNumberOfLandscapeRows:")) {
+            r_msg2(cfg, "setNumberOfLandscapeRows:", (uint64_t)dockIcons, 0, 0, 0);
+            cfgOK = r_last_call_ok() || cfgOK;
+            printf("[SBC] dock: landscapeRows %llu -> %d\n", (unsigned long long)curLRows, dockIcons);
+            if (curLCols > 1 && r_responds(cfg, "setNumberOfLandscapeColumns:")) {
+                r_msg2(cfg, "setNumberOfLandscapeColumns:", 1, 0, 0, 0);
+                printf("[SBC] dock: landscapeCols %llu -> 1 (vertical dock)\n", (unsigned long long)curLCols);
+            }
+        }
+    }
+
+    if (isFloatingDock) {
+        uint64_t fdv = try_msg0(fdc, "dockView");
+        if (!r_is_objc_ptr(fdv)) fdv = try_msg0(fdc, "floatingDockView");
+        uint64_t fdcView = try_msg0(fdc, "view");
+        if (!r_is_objc_ptr(fdv)) fdv = fdcView;
+        if (r_responds(dock, "setIconsNeedLayout")) r_perform_main(dock, r_sel("setIconsNeedLayout"), 0, false);
+        if (r_responds(dock, "layoutIconsIfNeeded")) r_perform_main(dock, r_sel("layoutIconsIfNeeded"), 0, false);
+        if (r_is_objc_ptr(fdv) && r_responds(fdv, "updateMainPlatterMetrics")) {
+            r_perform_main(fdv, r_sel("updateMainPlatterMetrics"), 0, false);
+        }
+        uint64_t layoutViews[2] = { fdv, fdcView };
+        for (int i = 0; i < 2; i++) {
+            uint64_t v = layoutViews[i];
+            if (!r_is_objc_ptr(v)) continue;
+            if (i == 1 && v == layoutViews[0]) continue;
+            if (r_responds(v, "setNeedsLayout")) r_perform_main(v, r_sel("setNeedsLayout"), 0, false);
+            if (r_responds(v, "layoutIfNeeded")) r_perform_main(v, r_sel("layoutIfNeeded"), 0, false);
+        }
+        // Patch floating docks across all SBWindowScenes (iPhone Duo has separate outer & inner scenes)
+        if (patch_all_scene_floating_docks(dockIcons, fdc)) {
+            cfgOK = true;
         }
     }
 
@@ -127,8 +422,22 @@ static bool patch_dock(uint64_t iconCtrl, int dockIcons)
         uint64_t selSetNeedsLayout = r_sel("setNeedsLayout");
         r_perform_main(dock, selSetNeedsLayout, 0, false);
     }
-    if (!modelOK && !cfgOK) printf("[SBC] dock: no lever took the new size\n");
-    return modelOK || cfgOK;
+    if (r_responds(dock, "layoutIconsNow")) {
+        r_perform_main(dock, r_sel("layoutIconsNow"), 0, false);
+    }
+    // Walk up 3 superviews so the floating dock platter pill re-measures too.
+    uint64_t sup = r_responds(dock, "superview") ? try_msg0(dock, "superview") : 0;
+    for (int i = 0; i < 3 && r_is_objc_ptr(sup); i++) {
+        if (r_responds(sup, "setNeedsLayout")) {
+            r_perform_main(sup, r_sel("setNeedsLayout"), 0, false);
+        }
+        if (r_responds(sup, "layoutIfNeeded")) {
+            r_perform_main(sup, r_sel("layoutIfNeeded"), 0, false);
+        }
+        sup = r_responds(sup, "superview") ? try_msg0(sup, "superview") : 0;
+    }
+    if (!modelOK && !cfgOK && !providerOK) printf("[SBC] dock: no lever took the new size\n");
+    return modelOK || cfgOK || providerOK;
 }
 
 // Icon arrays are transient: changing a grid or moving an icon can replace
@@ -281,8 +590,7 @@ static bool auto_add_app_to_dock(uint64_t iconCtrl, int dockIcons, const char *b
     }
 
     uint64_t mgr = try_msg0(iconCtrl, "iconManager");
-    uint64_t dockView = try_msg0(mgr, "dockListView");
-    if (!dockView) dockView = try_msg0(iconCtrl, "dockListView");
+    uint64_t dockView = resolve_dock_list_view(mgr, iconCtrl);
     uint64_t dockModel = list_view_model(dockView);
     if (!r_is_objc_ptr(dockModel)) {
         printf("[SBC:DOCKAPP] dock model unavailable\n");
@@ -426,15 +734,14 @@ static bool auto_add_app_to_dock(uint64_t iconCtrl, int dockIcons, const char *b
     if (!removalConfirmed)
         printf("[SBC:DOCKAPP] removal reply lost but the removal ran; continuing\n");
 
-    dockView = try_msg0(mgr, "dockListView");
-    if (!dockView) dockView = try_msg0(iconCtrl, "dockListView");
+    dockView = resolve_dock_list_view(mgr, iconCtrl);
     dockModel = list_view_model(dockView);
     // The verification below is authoritative: a failed status doesn't mean
     // the insert didn't run, and restoring an icon that did land duplicates it.
     insert_icon_into_model(dockModel, dockCount, icon);
     bool inserted = true;
     mgr = try_msg0(iconCtrl, "iconManager");
-    dockView = try_msg0(mgr, "dockListView");
+    dockView = resolve_dock_list_view(mgr, iconCtrl);
     dockModel = list_view_model(dockView);
     uint64_t verifyIcons = model_icons_retained(dockModel);
     inserted = inserted && r_is_objc_ptr(find_icon_in_array_by_bundle(
@@ -801,9 +1108,17 @@ static int patch_homescreen_list_models_v3(uint64_t mgr, int cols, int rows)
         printf("[SBC] v3: no list-view accessor path\n");
     }
 
-    uint64_t dockListView = try_msg0(mgr, "dockListView");
+    uint64_t dockListView = resolve_dock_list_view(mgr, 0);
     if (r_is_objc_ptr(dockListView)) {
-        disable_list_autofit(dockListView, "dockListView");
+        uint64_t fdc = mgr ? try_msg0(mgr, "floatingDockViewController") : 0;
+        if (r_is_objc_ptr(fdc)) {
+            if (r_responds(dockListView, "setAutomaticallyAdjustsLayoutMetricsToFit:")) {
+                r_msg2(dockListView, "setAutomaticallyAdjustsLayoutMetricsToFit:", 1, 0, 0, 0);
+                printf("[SBC] v3: floatingDock autoFit=YES\n");
+            }
+        } else {
+            disable_list_autofit(dockListView, "dockListView");
+        }
     }
 
     printf("[SBC] v3: patched home list models=%d\n", touched);
@@ -863,8 +1178,7 @@ static int set_dock_icon_labels(uint64_t iconCtrl, bool show, bool mayForceShowL
         set_shows_labels_for_location(provider, "SBIconLocationDock", show);
     }
 
-    uint64_t dock = try_msg0(mgr, "dockListView");
-    if (!dock) dock = try_msg0(iconCtrl, "dockListView");
+    uint64_t dock = resolve_dock_list_view(mgr, iconCtrl);
     if (!r_is_objc_ptr(dock)) { printf("[SBC] dock labels: nil dockListView\n"); return 0; }
 
     uint64_t clsIconView = r_class("SBIconView");

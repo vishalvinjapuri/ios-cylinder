@@ -706,6 +706,7 @@ void repotweaks_seed_default_repos(void) {
             if (!success) {
                 log_user("[RepoTweaks] Default source refresh failed: %s\n", (message ?: @"Download failed.").UTF8String);
             }
+            [NSNotificationCenter.defaultCenter postNotificationName:RepoTweaksDidRefreshNotification object:nil];
         });
     }
 }
@@ -1183,12 +1184,33 @@ void repotweaks_forget_tweak(NSString *repoURL, NSString *tweakID) {
     [d removeObjectForKey:[@"RepoTweakInstalledVersion_" stringByAppendingString:storageKey]];
 }
 
+// Sources whose last refresh failed. Main thread only.
+static NSMutableSet<NSString *> *repotweaks_failed_urls(void) {
+    static NSMutableSet<NSString *> *urls;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ urls = [NSMutableSet set]; });
+    return urls;
+}
+
+BOOL repotweaks_last_refresh_failed(NSString *repoURL) {
+    return repoURL && [repotweaks_failed_urls() containsObject:repoURL];
+}
+
 static void repotweaks_fetch_repo(NSString *repoURL, BOOL addIfMissing,
                                   void (^completion)(BOOL success, NSString *message)) {
-    void (^finish)(BOOL, NSString *) = ^(BOOL success, NSString *message) {
-        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(success, message ?: @""); });
-    };
     uint64_t fetchGeneration = repotweaks_is_https_url(repoURL) ? repotweaks_begin_fetch_generation(repoURL) : 0;
+    void (^finish)(BOOL, NSString *) = ^(BOOL success, NSString *message) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // A newer fetch says how this source is doing, also when this one failed.
+            if (!success && fetchGeneration && !repotweaks_fetch_generation_is_current(repoURL, fetchGeneration)) {
+                if (completion) completion(NO, kRepoTweaksSupersededMessage);
+                return;
+            }
+            if (success) [repotweaks_failed_urls() removeObject:repoURL];
+            else if (repoURL) [repotweaks_failed_urls() addObject:repoURL];
+            if (completion) completion(success, message ?: @"");
+        });
+    };
     // Every source fetch goes through here: nothing connects while Repo
     // sources is off.
     if (!repotweaks_sources_enabled()) {
@@ -1671,6 +1693,12 @@ NSUInteger repotweaks_available_update_count(void) {
     return count;
 }
 
+static NSUInteger g_repotweaks_refreshes_running = 0;
+
+BOOL repotweaks_refreshing_all_sources(void) {
+    return g_repotweaks_refreshes_running > 0;
+}
+
 void repotweaks_refresh_all_sources(void (^completion)(RepoTweaksRefreshStatus status,
                                                        NSArray<NSString *> *messages)) {
     void (^finish)(RepoTweaksRefreshStatus, NSArray<NSString *> *) = ^(RepoTweaksRefreshStatus status,
@@ -1697,6 +1725,7 @@ void repotweaks_refresh_all_sources(void (^completion)(RepoTweaksRefreshStatus s
         return;
     }
 
+    g_repotweaks_refreshes_running++;
     dispatch_group_t group = dispatch_group_create();
     __block NSUInteger successes = 0;
     __block NSUInteger failures = 0;
@@ -1723,9 +1752,12 @@ void repotweaks_refresh_all_sources(void (^completion)(RepoTweaksRefreshStatus s
     }
 
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        RepoTweaksRefreshStatus status = failures == 0
-            ? RepoTweaksRefreshStatusSuccess
-            : (successes > 0 ? RepoTweaksRefreshStatusPartial : RepoTweaksRefreshStatusFailure);
+        g_repotweaks_refreshes_running--;
+        // Neither, when a newer refresh took over every source: then that one
+        // counts, and not this.
+        RepoTweaksRefreshStatus status = successes == 0
+            ? RepoTweaksRefreshStatusFailure
+            : (failures > 0 ? RepoTweaksRefreshStatusPartial : RepoTweaksRefreshStatusSuccess);
         if (failures > 0 && messages.count == 0) {
             [messages addObject:@"All configured sources failed to refresh."];
         }

@@ -14,11 +14,9 @@ STUBS = r'''
 #include <sys/stat.h>
 #include <unistd.h>
 void log_user(const char *f, ...) { va_list a; va_start(a, f); vfprintf(stdout, f, a); va_end(a); }
-static bool kexploit_krw_ready(void) { return true; }
+static bool kernel_session_ready(void) { return true; }
 static int check_sandbox_var_rw(void) { return 0; }
 static int patch_sandbox_ext(void) { return -1; }
-static int borrow_sandbox_ext(const char *n) { return -1; }
-static bool krw_persistence_consume_launchd_root_file_token(void) { return false; }
 static int vnode_apfs_chmod(const char *p, mode_t m) { return chmod(p, m & 07777); }
 static int vnode_apfs_chown(const char *p, uid_t u, gid_t g) { return chown(p, u, g); }
 // macOS has no data-protection classes. Like the phone: the original is class 4,

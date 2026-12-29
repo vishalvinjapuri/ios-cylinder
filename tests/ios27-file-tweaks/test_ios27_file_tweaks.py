@@ -29,9 +29,10 @@ for tool in ("homebar", "kernelprocmgr"):
 # every Terminus target, and APFS chown/chmod use exact Terminus writes there.
 sandbox_m = (CY / "utils/sandbox.m").read_text()
 patch_body = body(sandbox_m, "int patch_sandbox_ext(void) {")
-assert patch_body.index("terminus_backend_target_supported()") < patch_body.index("proc_get_cred_label(")
+assert "proc_get_cred_label(" not in patch_body
+assert "kwrite" not in patch_body
 assert "terminus_sbx_escape(&error)" in patch_body
-assert "return -1;" in patch_body.split("uint64_t label")[0]
+assert "return -1;" in patch_body
 
 vnode_m = (CY / "kexploit/vnode.m").read_text()
 for sig in ("int vnode_apfs_chown(const char* filename, uid_t uid, gid_t gid) {",

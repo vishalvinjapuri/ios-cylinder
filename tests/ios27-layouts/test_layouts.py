@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
         got = {k: int(v, 16) for k, v in re.findall(r"^(\w+)=(0x\w+)$", out, re.M)}
         window = (0xFFFFFE0000000000, 0x11) if wide else (0xFFFFFFDC00000000, 0x19)
         ok = (got.get("files_only") == 1 and (got["VM_MIN_KERNEL_ADDRESS"], got["t1sz_boot"]) == window and
-              (got["off_proc_p_pid"], got["off_proc_ro_p_ucred"]) == (0x60, 0x28))
+              (got["off_proc_p_pid"], got["off_proc_ro_p_ucred"]) == (0x60, 0x30))
         bad += not ok
         print("ok  " if ok else "FAIL", machine, build, "beta: files only")
     for machine, build, ios in (("iPhone12,3", "24B120", "27.2"), ("iPhone18,3", "24C5037i", "27.3"), ("iPad13,17", "24A5390f", "27.0"),

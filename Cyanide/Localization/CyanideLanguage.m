@@ -22,7 +22,7 @@ NSArray<NSString *> *CyanideLanguageSupportedCodes(void) {
 }
 
 static BOOL CyanideLanguageIsSupported(NSString *code) {
-    return [CyanideLanguageSupportedCodes() containsObject:code];
+    return [code isKindOfClass:NSString.class] && [CyanideLanguageSupportedCodes() containsObject:code];
 }
 
 NSString *CyanideLanguageNativeName(NSString *code) {
@@ -73,15 +73,14 @@ NSString *CyanideLanguageSystemCode(void) {
     return CyanideLanguageEnglish;
 }
 
+NSString *CyanideLanguageOverride(void) {
+    id stored = [NSUserDefaults.standardUserDefaults objectForKey:CyanideLanguagePreferenceKey];
+    return CyanideLanguageIsSupported(stored) ? stored : nil;
+}
+
 NSString *CyanideLanguageCurrentCode(void) {
     if (gLanguageCode.length) return gLanguageCode;
-    NSString *stored = [[NSUserDefaults standardUserDefaults]
-                        stringForKey:CyanideLanguagePreferenceKey];
-    if (CyanideLanguageIsSupported(stored)) {
-        gLanguageCode = [stored copy];
-    } else {
-        gLanguageCode = [CyanideLanguageSystemCode() copy];
-    }
+    gLanguageCode = [(CyanideLanguageOverride() ?: CyanideLanguageSystemCode()) copy];
     return gLanguageCode;
 }
 
@@ -166,16 +165,16 @@ BOOL CyanideStringMatchesEnglish(NSString *actual, NSString *english) {
 }
 
 NSString *CyanideLanguageDisplayName(void) {
-    NSString *stored = [[NSUserDefaults standardUserDefaults]
-                        stringForKey:CyanideLanguagePreferenceKey];
-    if (CyanideLanguageIsSupported(stored)) return CyanideLanguageNativeName(stored);
+    NSString *stored = CyanideLanguageOverride();
+    if (stored) return CyanideLanguageNativeName(stored);
     return [NSString stringWithFormat:@"%@ (%@)",
             CyanideLocalized(@"Follow System"), CyanideLanguageSystemName()];
 }
 
 void CyanideLanguageSetCode(NSString *code) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (CyanideLanguageIsSupported(code)) {
+    if (code && !CyanideLanguageIsSupported(code)) return;
+    if (code) {
         [defaults setObject:code forKey:CyanideLanguagePreferenceKey];
     } else {
         [defaults removeObjectForKey:CyanideLanguagePreferenceKey];

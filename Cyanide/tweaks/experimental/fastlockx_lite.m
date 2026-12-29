@@ -3,7 +3,8 @@
 //  Cyanide
 //
 //  RemoteCall-only port of the recoverable FastLockX primitives:
-//  - SBUIBiometricResource noteScreenDidTurnOff/WillTurnOn retry pulse.
+//  - SBUIBiometricResource noteScreenDidTurnOff/WillTurnOn retry pulse
+//    (noteScreenWillTurnOnFromSource: on newer iOS 27 builds).
 //  - SBLockScreenManager unlockUIFromSource:17 withOptions:@{}.
 //  - iOS 26 SBLockScreenBiometricAuthenticationCoordinator unlock intent path.
 //
@@ -317,6 +318,16 @@ static bool flx_blocked_by_low_power(void)
     return false;
 }
 
+// iOS 27.2.1 renamed noteScreenWillTurnOn to noteScreenWillTurnOnFromSource:.
+// The body is the same apart from storing the wake source, and 0 means none:
+// noteScreenDidTurnOff resets it to the same value.
+static const char *flx_screen_on_selector(uint64_t resource)
+{
+    if (r_responds(resource, "noteScreenWillTurnOn")) return "noteScreenWillTurnOn";
+    if (r_responds(resource, "noteScreenWillTurnOnFromSource:")) return "noteScreenWillTurnOnFromSource:";
+    return NULL;
+}
+
 static bool flx_pulse_biometric_retry(double intervalSeconds)
 {
     if (!isfinite(intervalSeconds) || intervalSeconds <= 0.0) intervalSeconds = 0.3;
@@ -336,8 +347,9 @@ static bool flx_pulse_biometric_retry(double intervalSeconds)
         didOff = true;
     }
     usleep((useconds_t)(intervalSeconds * 1000000.0));
-    if (r_responds(resource, "noteScreenWillTurnOn")) {
-        r_msg2_main(resource, "noteScreenWillTurnOn", 0, 0, 0, 0);
+    const char *screenOn = flx_screen_on_selector(resource);
+    if (screenOn) {
+        r_msg2_main(resource, screenOn, 0, 0, 0, 0);
         didOn = true;
     }
 
@@ -1053,8 +1065,8 @@ bool fastlockx_lite_enable_always_on_in_session(FastLockXLiteConfig config)
         log_user("[FLX] Always On unavailable: SBUIBiometricResource missing.\n");
         return false;
     }
-    if (!r_responds(resource, "noteScreenDidTurnOff") ||
-        !r_responds(resource, "noteScreenWillTurnOn")) {
+    const char *screenOn = flx_screen_on_selector(resource);
+    if (!r_responds(resource, "noteScreenDidTurnOff") || !screenOn) {
         log_user("[FLX] Always On unavailable: biometric retry methods missing.\n");
         return false;
     }
@@ -1063,7 +1075,12 @@ bool fastlockx_lite_enable_always_on_in_session(FastLockXLiteConfig config)
 
     bool activeNow = flx_lock_gate_active(manager);
     uint64_t offInvocation = flx_invocation(resource, "noteScreenDidTurnOff", NULL, 0);
-    uint64_t onInvocation = flx_invocation(resource, "noteScreenWillTurnOn", NULL, 0);
+    uint64_t wakeSource = 0;
+    FastLockXInvocationArg screenOnArgs[] = {
+        { &wakeSource, sizeof(wakeSource) },
+    };
+    uint64_t onInvocation = flx_invocation(resource, screenOn, screenOnArgs,
+                                           strchr(screenOn, ':') ? 1 : 0);
     uint64_t unlockInvocation = config.attemptUnlock ? flx_unlock_timer_invocation(manager) : 0;
     uint64_t scheduleOnInvocation = flx_delayed_invoke_scheduler(onInvocation, retry);
     uint64_t scheduleUnlockInvocation = config.attemptUnlock ?
@@ -1222,7 +1239,7 @@ bool fastlockx_lite_probe_in_session(void)
     bool hasRetryOff = r_is_objc_ptr(biometric) &&
                        r_responds(biometric, "noteScreenDidTurnOff");
     bool hasRetryOn = r_is_objc_ptr(biometric) &&
-                      r_responds(biometric, "noteScreenWillTurnOn");
+                      flx_screen_on_selector(biometric) != NULL;
     bool hasCoordinatorIntent = r_is_objc_ptr(lockManager) &&
                                 r_is_objc_ptr(coordinator) &&
                                 r_responds(lockManager, "biometricAuthenticationCoordinator:requestsUnlockWithIntent:");

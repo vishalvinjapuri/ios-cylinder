@@ -78,7 +78,7 @@ struct pm_rusage_v0 {
 #include "../kexploit/xpaci.h"
 #include "../kexploit/offsets.h"
 #include "../kexploit/ksafe.h"
-#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/kernel_session.h"
 #import "../kpf/patchfinder.h"
 
 // --- Process Manager --------------------------------------------------------
@@ -222,7 +222,7 @@ int procmgr_pstat(int pid) {
 // gone (SZOMB counts as dead). -1 when KRW or the pid is unavailable.
 int procmgr_pstat_krw(int pid) {
     if (!off_proc_p_stat) return -1;
-    if (!kexploit_krw_ready()) return -1;
+    if (!kernel_session_ready()) return -1;
     krw_set_nonfatal(true);
     int rc = -1;
     uint64_t proc = proc_find(pid);
@@ -245,7 +245,7 @@ int procmgr_pstat_krw(int pid) {
 int procmgr_pid_status_krw(int pid, bool *outPresent, bool *outKnown) {
     if (outPresent) *outPresent = false;
     if (outKnown) *outKnown = false;
-    if (!kexploit_krw_ready()) return -1;
+    if (!kernel_session_ready()) return -1;
     uint64_t errorsBefore = krw_op_error_count();
     krw_set_nonfatal(true);
     int stat = -1;
@@ -299,7 +299,7 @@ static bool pm_find_entry_task(int pid, uint64_t *procOut, uint64_t *taskOut);
 static void pm_calibrate_bsdinfo(void) {
     if (g_pm_off_task_bsdinfo || g_pm_task_proc_delta) return;
     if (g_pm_bsdinfo_attempts >= PM_BSDINFO_MAX_ATTEMPTS) return;
-    if (!kexploit_krw_ready()) return;
+    if (!kernel_session_ready()) return;
     // A detached/not-yet-armed pass is not a calibration attempt. Count only
     // after the readiness gate so a transient outage cannot consume the
     // session's retry budget and prevent recovery on a later ready pass.
@@ -410,7 +410,7 @@ static bool pm_taskinfo_threadnum(uint32_t *out) {
 static void pm_calibrate_suspcount_locked(void) {
     if (g_pm_off_task_suspcount) return;
     if (g_pm_suspcount_attempts >= PM_SUSPCOUNT_MAX_ATTEMPTS) return;
-    if (!kexploit_krw_ready()) return;
+    if (!kernel_session_ready()) return;
     g_pm_suspcount_attempts++;
 
     uint32_t nSelf = 0;
@@ -555,7 +555,7 @@ static bool pm_find_entry_task(int pid, uint64_t *procOut, uint64_t *taskOut) {
 }
 
 static int procmgr_suspend_count_for_entry_locked(uint64_t proc, int pid) {
-    if (pid <= 0 || !g_pm_off_task_suspcount || !kexploit_krw_session_active()) {
+    if (pid <= 0 || !g_pm_off_task_suspcount || !kernel_session_active()) {
         return -1;
     }
     if (!ksafe_available()) {
@@ -683,7 +683,7 @@ static void pm_calibrate_task_role(void) {
 // uncalibrated/unavailable. Read-only.
 static int procmgr_task_role_locked(int pid) {
     if (!g_pm_role_cal) return -1;
-    if (!kexploit_krw_ready()) return -1;
+    if (!kernel_session_ready()) return -1;
     krw_set_nonfatal(true);
     int role = -1;
     uint64_t proc = proc_find(pid);
@@ -817,8 +817,8 @@ int procmgr_exe_kind(int pid) {
     if (hit) return hit.intValue;
 
     // Cheap liveness only: reloadProcs already validated the session this pass,
-    // and kexploit_krw_ready() per pid would add ~500 setsockopt validations.
-    if (!kexploit_krw_session_active()) return PM_KIND_SERVICE;
+    // and kernel_session_ready() per pid would add ~500 setsockopt validations.
+    if (!kernel_session_active()) return PM_KIND_SERVICE;
 
     krw_set_nonfatal(true);
     char path[1024];
@@ -966,7 +966,7 @@ static bool pm_prev_proc_links_forward(uint64_t prev, uint64_t proc) {
 
 int procmgr_list(procmgr_entry_t *entries, int max) {
     if (!entries || max <= 0) return 0;
-    if (!kexploit_krw_ready()) return -1;
+    if (!kernel_session_ready()) return -1;
     if (!pm_list_ensure_ksafe_gate()) return -1;
 
     // A polling UI loop must never take the app down on a transient KRW
@@ -1151,7 +1151,7 @@ static uint64_t g_pm_ucred_slot = 0;      // &(self proc_ro).p_ucred
 
 int procmgr_escalate(void) {
     if (getuid() == 0 && geteuid() == 0) return 0;   // already root
-    if (!kexploit_krw_ready()) return -1;
+    if (!kernel_session_ready()) return -1;
 
     uint64_t self = proc_self();
     uint64_t launchd = proc_find(1);
@@ -1182,7 +1182,7 @@ int procmgr_escalate(void) {
 }
 
 void procmgr_deescalate(void) {
-    if (g_pm_saved_cred && g_pm_ucred_slot && kexploit_krw_ready()) {
+    if (g_pm_saved_cred && g_pm_ucred_slot && kernel_session_ready()) {
         kwrite64(g_pm_ucred_slot, g_pm_saved_cred);
         printf("[PROCMGR] de-escalated (restored ucred 0x%llx)\n", g_pm_saved_cred);
     }
@@ -1215,7 +1215,7 @@ static bool     g_pm_sb_removed = false;
 
 int procmgr_unsandbox(void) {
     if (g_pm_sb_removed) return 0;
-    if (!kexploit_krw_ready()) return -1;
+    if (!kernel_session_ready()) return -1;
     uint64_t self = proc_self();
     if (!procmgr_is_kern_ptr(self)) return -2;
     uint64_t label = proc_get_cred_label(self);   // proc_ro->ucred->cr_label (reads)
@@ -1242,7 +1242,7 @@ int procmgr_unsandbox(void) {
 }
 
 void procmgr_resandbox(void) {
-    if (g_pm_sb_removed && g_pm_sb_slot && g_pm_sb_saved && kexploit_krw_ready()) {
+    if (g_pm_sb_removed && g_pm_sb_slot && g_pm_sb_saved && kernel_session_ready()) {
         uint8_t buf[PM_LABEL_ELEM_SIZE];
         kreadbuf(g_pm_sb_slot, buf, sizeof(buf));
         *(uint64_t *)(buf + off_label_l_perpolicy_sandbox) = g_pm_sb_saved;
@@ -1697,7 +1697,7 @@ static bool pm_calibrate_thread_recount(uint64_t th, uint32_t scanLen) {
         // Mid-pass bail: the scan runs long (burns + sleeps per candidate) and
         // a background detach can land mid-pass. With the sockets gone every
         // read zero-fills; bail instead of burning seconds on garbage.
-        if (!kexploit_krw_session_active()) {
+        if (!kernel_session_active()) {
             printf("[PROCMGR] recount calib: aborted mid-pass (KRW detached)\n");
             return false;
         }
@@ -2475,7 +2475,7 @@ static int pm_kernel_stats(uint64_t task, uint64_t *memOut, uint64_t *cpuOut) {
 // and recalibrated below. Validation only ever reads our own task/thread
 // structs (always mapped), so a stale cache cannot panic here.
 static bool pm_validate_cache(void) {
-    if (!kexploit_krw_ready()) return false;
+    if (!kernel_session_ready()) return false;
     if (!g_pm_thr_cal && !g_pm_cpu_cal && !g_pm_mem_cal) return true;
 
     uint64_t task = proc_task(proc_self());
@@ -2559,12 +2559,12 @@ static bool pm_validate_cache(void) {
 static int pm_calibrate_identity_locked(void) {
     // Gate the WHOLE pass on a live session: the sub-calibrators below
     // (suspend_count, task role, cache validation) read kernel memory BEFORE
-    // the kexploit_krw_ready() check further down, so a detached session used
+    // the kernel_session_ready() check further down, so a detached session used
     // to reach them un-gated — the 18:50:56 crash pass started exactly like
     // that. Cheap probe only (session_active does not reattach or log); the
     // caller's start-gate already ran the authoritative ready() check.
     static bool sCalibSkipLogged = false;   // edge-triggered: one line per outage
-    if (!kexploit_krw_session_active()) {
+    if (!kernel_session_active()) {
         if (!sCalibSkipLogged) {
             sCalibSkipLogged = true;
             printf("[PROCMGR] calibrate: pass skipped (KRW not ready/detached) — "
@@ -2666,7 +2666,7 @@ static int procmgr_calibrate_locked(void) {
     // The cached offsets above were checked against our own process only;
     // discovering new ones probes candidates and needs the gate.
     if (!discoverySafe) { krw_set_nonfatal(false); return 0; }
-    if (!kexploit_krw_ready()) { krw_set_nonfatal(false); return 0; }
+    if (!kernel_session_ready()) { krw_set_nonfatal(false); return 0; }
 
     uint64_t task = proc_task(proc_self());
     if (!procmgr_is_kern_ptr(task)) { krw_set_nonfatal(false); return 0; }
@@ -2760,7 +2760,7 @@ static int procmgr_stats_locked(int pid, uint64_t *residentBytes, uint64_t *cpuN
     // session: detached sockets would zero-fill every read and poison the
     // deltas with garbage.
     krw_set_nonfatal(true);
-    if (kexploit_krw_session_active() &&
+    if (kernel_session_active() &&
         ((g_pm_mem_cal && ksafe_available()) || g_pm_thr_cal)) {
         uint64_t proc = proc_find(pid);
         if (procmgr_is_kern_ptr(proc)) {
@@ -2804,7 +2804,7 @@ int procmgr_stats(int pid, uint64_t *residentBytes, uint64_t *cpuNs) {
 // Replaces the per-row procmgr_pstat_krw + procmgr_stats +
 // procmgr_suspend_count trio, each of which re-walked allproc from the start
 // (~2 kreads per proc, so a refresh was O(N^2) — ~400k kreads at 450
-// processes) and re-ran the full kexploit_krw_ready() probe. Here: one
+// processes) and re-ran the full kernel_session_ready() probe. Here: one
 // mapped-check + p_pid re-validation, then a handful of direct reads inside
 // a single krw batch (one lock hold, one repark). Same TOCTOU guards as the
 // old path: bsd_info back-pointer before the task is used, re-checked after
@@ -2819,7 +2819,7 @@ static bool procmgr_row_info_locked(uint64_t kproc, int pid, procmgr_row_info_t 
     memset(out, 0, sizeof(*out));
     out->pstat = -1;
     out->suspend_count = -1;
-    if (!procmgr_is_kern_ptr(kproc) || !kexploit_krw_session_active()) return false;
+    if (!procmgr_is_kern_ptr(kproc) || !kernel_session_active()) return false;
 
     krw_set_nonfatal(true);
     bool batched = krw_batch_begin();
@@ -2908,7 +2908,7 @@ bool procmgr_row_info(uint64_t kproc, int pid, procmgr_row_info_t *out) {
 }
 
 bool procmgr_pid_alive(int pid) {
-    if (!kexploit_krw_ready()) return false;
+    if (!kernel_session_ready()) return false;
     krw_set_nonfatal(true);
     bool alive = procmgr_is_kern_ptr(proc_find(pid));
     krw_set_nonfatal(false);
@@ -2917,7 +2917,7 @@ bool procmgr_pid_alive(int pid) {
 
 int procmgr_kill(int pid, const char *expectedComm, uint64_t expectedKproc) {
     if (procmgr_pid_is_protected(pid)) return -1;
-    if (!kexploit_krw_ready()) return -2;
+    if (!kernel_session_ready()) return -2;
     // The direct signal is destructive and must never be a PID-only viewer
     // operation. Require both pieces of identity captured by the row. The
     // struct proc address is a generation token; Darwin has no atomic

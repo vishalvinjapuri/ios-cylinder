@@ -133,7 +133,7 @@ list each pair's current status.
 
 ## Devices that can't be added
 
-- **iOS 17 to 26** use the DarkSword path, which needs no per-device
-  profile. If such a device fails, file a bug report instead.
+- **iOS versions before 27.0** belong to the separate Cyanide 1.x release.
+  Terminus contains no acquisition backend for those systems.
 - **A device on a newer build than any profile:** each iOS update needs new
   offsets, even for a device that is already supported.

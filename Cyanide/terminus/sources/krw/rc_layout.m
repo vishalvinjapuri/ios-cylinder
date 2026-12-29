@@ -583,6 +583,40 @@ pid_t RCDemoPIDForName(const char *name)
             next == proc) break;
         proc = next;
     }
+
+    // Also walk newer processes (toward allproc head via p_list.le_prev at +8)
+    // so targets launched after Cyanide (such as CarPlay) are found even on
+    // profiles without a static allproc address. Stop before dereferencing the
+    // list head by validating each predecessor as a live proc/task pair.
+    proc = gLayout.self_proc;
+    for (unsigned count = 0; count < 4096 && proc; ++count) {
+        uint64_t prev = 0;
+        if (!RCReadPointer(proc + gLayout.proc_list_next + 8,
+                           gLayout.kernel_va_bits, &prev) ||
+            prev == proc) break;
+        uint64_t backNext = 0;
+        if (!RCReadPointer(prev + gLayout.proc_list_next,
+                           gLayout.kernel_va_bits, &backNext) ||
+            backNext != proc) break;
+        uint64_t prevTask = 0;
+        if (!RCDemoResolveTaskForProc(prev, &prevTask, NULL)) break;
+        uint32_t pid = UINT32_MAX;
+        if (!RCRead(prev + gLayout.proc_pid, &pid, sizeof(pid)) ||
+            pid > 99999) break;
+        for (uint32_t index = 0; index < gLayout.proc_name_count; ++index) {
+            char processName[64] = {0};
+            if (!RCRead(prev + gLayout.proc_name[index], processName,
+                        wantedSize)) return -1;
+            if (memcmp(processName, name, wantedSize) == 0) {
+                if (springBoard) {
+                    gSpringBoardPID = (pid_t)pid;
+                    gSpringBoardProc = prev;
+                }
+                return (pid_t)pid;
+            }
+        }
+        proc = prev;
+    }
     NSLog(@"[Demo] proc walk did not find %s", name);
     return -1;
 }

@@ -49,22 +49,13 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionLiquidGlass,
     SectionCarrierAlias,
     SectionCylinder,
-    SectionSnow,
     SectionCount,
 };
 
 void settings_park_krw_filter_for_background(void);
 void settings_detach_krw_for_background(void);
-// True when the KRW primitive can be handed to launchd without anything in
-// the app immediately taking it back: no live tweak loop is running and no
-// applied tweak is holding the SpringBoard session open. Consulted by the
-// kexploit layer before it parks the primitive in launchd.
+// True once no live feature requires the application-owned session.
 BOOL settings_krw_idle_detach_allowed(void);
-// True when lazy reattach-from-launchd should be suppressed (app backgrounded /
-// screen off and no live tweak needs KRW). Stops the Process Viewer's in-flight
-// poll from thrashing detach/reattach right after a background detach.
-BOOL settings_krw_reattach_suppressed(void);
-void settings_reattach_krw_for_foreground(void);
 
 // File Browser listing options (both off by default; set from the browser's
 // options button).
@@ -92,13 +83,8 @@ NSArray<NSDictionary *> *settings_root_list_directory(NSString *path, BOOL *inco
 NSData *settings_root_read_file(NSString *path, NSUInteger maxBytes, BOOL *truncatedOut, NSString **errorOut);
 // removexattr as root (through launchd); a missing attribute counts as removed.
 BOOL settings_root_remove_xattr(NSString *path, const char *name, NSString **errorOut);
-extern NSString * const kSettingsA18ExploitPath;
-extern NSString * const kSettingsA18Interleave;
-extern NSString * const kSettingsA18MemoryShaping;
-extern NSString * const kSettingsA18BoundedSearch;
 extern NSString * const kSettingsRemoteSettleMode;
 extern NSString * const kSettingsAutoRunKexploit;
-extern NSString * const kSettingsRunPatchSandboxExt;
 extern NSString * const kSettingsKeepAlive;
 
 extern NSString * const kSettingsSBCEnabled;
@@ -168,8 +154,6 @@ extern NSString * const kSettingsCarrierAliasEnabled;
 extern NSString * const kSettingsCarrierAliasRules;
 extern NSString * const kSettingsCylinderEnabled;
 extern NSString * const kSettingsCylinderEffect;
-extern NSString * const kSettingsSnowEnabled;
-extern NSString * const kSettingsSnowAmount;
 extern NSString * const kSettingsSwitcherAutoCloseBundles;
 // Launch Options: Installer toggles apply at once when kernel access is saved.
 extern NSString * const kSettingsInstallRightAway;
@@ -263,6 +247,8 @@ void settings_register_defaults(void);
 BOOL settings_device_supported(void);
 // Why this device / iOS version isn't supported (for the unsupported screen).
 NSString *settings_unsupported_message(void);
+// YES when Cyanide 1.x, the separate release for older iOS, runs on this device.
+BOOL settings_legacy_release_supported(void);
 // What works on an iOS 27 beta; nil on every other version.
 NSString *settings_ios_beta_notice(void);
 // YES when support for this device may arrive in a later release (iOS 27).
@@ -336,11 +322,11 @@ NSString * _Nullable settings_take_run_preflight_failure(void);
 void settings_destroy_springboard_remote_call(void);
 void settings_destroy_springboard_remote_call_sync(void);
 void settings_best_effort_termination_cleanup(const char *reason);
+void settings_application_will_resign_active(void);
 void settings_application_did_enter_background(void);
 void settings_application_will_enter_foreground(void);
 void settings_application_did_become_active(void);
-// File Browser: whether this process can read outside its sandbox, and lifting
-// it through SpringBoard if not (`completion` on the main queue).
+// File tools: whether this process can read outside its sandbox.
 BOOL settings_filesystem_access_available(void);
 // allowFullExploit: NO recovers a live or parked kernel session only; when a
 // full exploit run would be needed it fails with
@@ -353,6 +339,12 @@ extern NSString * const kSettingsLocationServicesLinksEnabled;
 extern NSString * const kSettingsPowerLinksEnabled;
 void settings_unlock_filesystem_async(BOOL allowFullExploit,
                                       void (^completion)(BOOL ok, NSString *message));
+// The File Browser's own unlock path: Terminus root tokens on iOS 27 (cached
+// tokens or a live/parked session), the SpringBoard sandbox extension before
+// that. It does not use hotd0g; the other tools keep
+// settings_unlock_filesystem_async.
+void settings_unlock_filesystem_with_root_tokens_async(BOOL allowFullExploit,
+                                                      void (^completion)(BOOL ok, NSString *message));
 // Runs the exploit on its own (no tweaks applied) with the log window shown;
 // a fresh run is confirmed first (it can reboot A18/M4). Completion is on the
 // main queue and is called with NO for cancellation, failure, or an unavailable
@@ -371,6 +363,11 @@ BOOL settings_tool_exploit_was_offered(UIViewController *tool);
 // only a manual run would help). completion(ok, message) on main.
 void settings_springboard_tool_async(const char *tag, BOOL (^work)(void),
                                      void (^completion)(BOOL ok, NSString *message));
+// From `work` above: lets SpringBoard's main run loop run between remote calls.
+// The Duo session holds SpringBoard's main thread, so anything SpringBoard has
+// to do itself (start an app) waits until then. Ends with `work`. Does nothing
+// where the session doesn't hold that thread (iPhone 11).
+void settings_springboard_tool_set_run_loop(BOOL running);
 void settings_tool_needs_exploit(UIViewController *tool, UITableView *tableView, NSString *toolName,
                                  void (^retry)(void));
 // Explicit kernel-access gate for tools and one-shot tweaks (used on iOS 27).
