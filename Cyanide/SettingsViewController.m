@@ -61,7 +61,10 @@
 #import "tweaks/locked_previews.h"
 #import "tweaks/switcher_autoclose.h"
 #import "tweaks/carrier_alias.h"
+#import "tweaks/cylinder.h"
+#import "tweaks/snow.h"
 #import "CarrierAliasViewController.h"
+#import "CylinderEffectsViewController.h"
 #import "AppPickerViewController.h"
 #import "tweaks/hide_home_bar.h"
 #import "tweaks/QuickLoader.h"
@@ -630,6 +633,10 @@ NSString * const kSettingsLockedPreviewsEnabled = @"LockedPreviewsEnabled";
 NSString * const kSettingsSwitcherAutoCloseEnabled = @"SwitcherAutoCloseEnabled";
 NSString * const kSettingsCarrierAliasEnabled = @"CarrierAliasEnabled";
 NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
+NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
+NSString * const kSettingsCylinderEffect = @"CylinderEffect";
+NSString * const kSettingsSnowEnabled = @"SnowEnabled";
+NSString * const kSettingsSnowAmount = @"SnowAmount";
 NSString * const kSettingsSwitcherAutoCloseBundles = @"SwitcherAutoCloseBundles";
 NSString * const kSettingsInstallRightAway = @"InstallRightAway";
 NSString * const kSettingsFastLockXLiteEnabled = @"FastLockXLiteEnabled";
@@ -1049,6 +1056,24 @@ static bool settings_stop_carrieralias_registered(BOOL springboardWillDie)
     return carrieralias_stop_in_session();
 }
 
+static bool settings_stop_cylinder_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) {
+        cylinder_forget_remote_state();
+        return false;
+    }
+    return cylinder_stop_in_session();
+}
+
+static bool settings_stop_snow_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) {
+        snow_forget_remote_state();
+        return false;
+    }
+    return snow_stop_in_session();
+}
+
 // Bundle IDs from the setting: separated by commas, spaces or new lines.
 static NSArray<NSString *> *settings_autoclose_bundles(NSUserDefaults *d)
 {
@@ -1183,6 +1208,9 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsSwitcherAutoCloseEnabled, "Auto-Close Switcher Cards", NULL, settings_stop_autoclose_registered, autoclose_forget_remote_state, NULL, NO, NO },
         // BOTH NO: name rules that live in SpringBoard on their own.
         { kSettingsCarrierAliasEnabled, "Carrier Alias", NULL, settings_stop_carrieralias_registered, carrieralias_forget_remote_state, NULL, NO, NO },
+        // BOTH NO: they run in SpringBoard on their own.
+        { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
+        { kSettingsSnowEnabled, "Snow", NULL, settings_stop_snow_registered, snow_forget_remote_state, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
         { kSettingsThemerEnabled, "Themer", settings_request_themer_stop, settings_stop_themer_registered, themer_forget_remote_state, settings_themer_running, YES, YES },
         { kSettingsSnowBoardLiteEnabled, "SnowBoard Lite", NULL, settings_stop_themer_registered, themer_forget_remote_state, NULL, YES, YES },
@@ -1534,6 +1562,8 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsLockedPreviewsEnabled,
             kSettingsSwitcherAutoCloseEnabled,
             kSettingsCarrierAliasEnabled,
+            kSettingsCylinderEnabled,
+            kSettingsSnowEnabled,
             kSettingsDSDisableAppLibrary,
             kSettingsDSDisableIconFlyIn,
             kSettingsDSHideNewAppDots,
@@ -9218,6 +9248,31 @@ static BOOL settings_key_is_carrieralias(NSString *key)
     return [key isEqualToString:kSettingsCarrierAliasEnabled];
 }
 
+static BOOL settings_key_is_cylinder(NSString *key)
+{
+    return [key isEqualToString:kSettingsCylinderEnabled] || [key isEqualToString:kSettingsCylinderEffect];
+}
+
+static BOOL settings_key_is_snow(NSString *key)
+{
+    return [key isEqualToString:kSettingsSnowEnabled] || [key isEqualToString:kSettingsSnowAmount];
+}
+
+// Both run in SpringBoard on their own, so one apply is all there is to it.
+static bool settings_apply_cylinder(NSUserDefaults *d)
+{
+    bool ok = cylinder_apply_in_session([d stringForKey:kSettingsCylinderEffect]);
+    settings_mark_tweak_applied(kSettingsCylinderEnabled, ok && [d boolForKey:kSettingsCylinderEnabled]);
+    return ok;
+}
+
+static bool settings_apply_snow(NSUserDefaults *d)
+{
+    bool ok = snow_apply_in_session((int)[d integerForKey:kSettingsSnowAmount]);
+    settings_mark_tweak_applied(kSettingsSnowEnabled, ok && [d boolForKey:kSettingsSnowEnabled]);
+    return ok;
+}
+
 static BOOL settings_key_is_autoclose(NSString *key)
 {
     return [key isEqualToString:kSettingsSwitcherAutoCloseEnabled];
@@ -9835,6 +9890,27 @@ static void settings_schedule_live_apply_for_key(NSString *key)
                 appswitchergrid_forget_remote_state();
             }
         }
+        return;
+    }
+
+    if (settings_key_is_cylinder(key) || settings_key_is_snow(key)) {
+        const BOOL cylinder = settings_key_is_cylinder(key);
+        NSString *enabledKey = cylinder ? kSettingsCylinderEnabled : kSettingsSnowEnabled;
+        // Off, or changed: not what SpringBoard has now.
+        settings_mark_tweak_applied(enabledKey, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                const BOOL on = [d boolForKey:enabledKey];
+                bool ok;
+                if (cylinder) ok = on ? settings_apply_cylinder(d) : cylinder_stop_in_session();
+                else ok = on ? settings_apply_snow(d) : snow_stop_in_session();
+                printf("[SETTINGS] live %s %s result=%d\n", cylinder ? "Cylinder" : "Snow", on ? "apply" : "stop", ok);
+            }
+            settings_notify_package_queue_changed_async();
+        });
         return;
     }
 
@@ -10464,6 +10540,10 @@ void settings_register_defaults(void)
         kSettingsSwitcherAutoCloseEnabled: @NO,
         kSettingsCarrierAliasEnabled: @NO,
         kSettingsCarrierAliasRules: @[],
+        kSettingsCylinderEnabled: @NO,
+        kSettingsCylinderEffect: @"Cube",
+        kSettingsSnowEnabled: @NO,
+        kSettingsSnowAmount: @100,
         kSettingsSwitcherAutoCloseBundles: @"",
         kSettingsInstallRightAway: @YES,
 
@@ -10712,6 +10792,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL relockPreviews = !lockedPreviewsEnabled && lockedpreviews_relock_pending();
             BOOL runAutoClose = settings_enabled_tweak_should_run(d, kSettingsSwitcherAutoCloseEnabled, springBoardPendingOnly);
             BOOL runCarrierAlias = settings_enabled_tweak_should_run(d, kSettingsCarrierAliasEnabled, springBoardPendingOnly);
+            BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
+            BOOL runSnow = settings_enabled_tweak_should_run(d, kSettingsSnowEnabled, springBoardPendingOnly);
             BOOL runThemer = settings_enabled_tweak_should_run(d, kSettingsThemerEnabled, springBoardPendingOnly);
             BOOL runSnowBoardLite = settings_enabled_tweak_should_run(d, kSettingsSnowBoardLiteEnabled, springBoardPendingOnly);
             BOOL runLiveWP = settings_enabled_tweak_should_run(d, kSettingsLiveWPEnabled, springBoardPendingOnly);
@@ -10742,7 +10824,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL cleanupDisabledSpringBoardTweaks = settings_disabled_applied_springboard_cleanup_needed(d);
             NSSet<NSString *> *scopedKeys = pendingOnly ? settings_run_only_keys() : nil;
             BOOL undoDarkTweaks = settings_dark_tweaks_undo_needed(d, scopedKeys);
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCylinder || runSnow || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
             BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
 
             BOOL hasRunWork = patchSandboxExt || runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest;
@@ -10775,6 +10857,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runLockedPreviews || relockPreviews) total++;
             if (runAutoClose) total++;
             if (runCarrierAlias) total++;
+            if (runCylinder) total++;
+            if (runSnow) total++;
             if (runStageStrip) total++;
             if (runFastLockXLite) total++;
             if (runQuickLoader) total++;
@@ -10798,6 +10882,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runLockedPreviews) [enabledTweaks addObject:@"locked-previews"];
             if (runAutoClose) [enabledTweaks addObject:@"switcher-autoclose"];
             if (runCarrierAlias) [enabledTweaks addObject:@"carrier-alias"];
+            if (runCylinder) [enabledTweaks addObject:@"cylinder"];
+            if (runSnow) [enabledTweaks addObject:@"snow"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
@@ -11694,6 +11780,29 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                                     ok && [d boolForKey:kSettingsCarrierAliasEnabled]);
                         printf("[SETTINGS] Carrier Alias result=%d\n", ok);
                         if (!ok) [runWarnings addObject:@"Carrier Alias"];
+                    }
+
+                    // After everything that moves icons: Cylinder reads where they are.
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runCylinder) {
+                        settings_progress(&step, total, "Adding page effects");
+                        bool ok = settings_apply_cylinder(d);
+                        printf("[SETTINGS] Cylinder result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Cylinder"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runSnow) {
+                        settings_progress(&step, total, "Starting the snow");
+                        bool ok = settings_apply_snow(d);
+                        printf("[SETTINGS] Snow result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Snow"];
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -17734,6 +17843,37 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
+- (NSArray<NSDictionary *> *)cylinderRows
+{
+    NSString *effect = [NSUserDefaults.standardUserDefaults stringForKey:kSettingsCylinderEffect];
+    return @[
+        @{ @"kind": @"info", @"title": cylinder_effect_summary(effect), @"subtitle": @"Plays while you swipe between home screen pages." },
+        @{ @"kind": @"button", @"title": @"Choose Effect…", @"action": @"cylinder-pick" },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)snowRows
+{
+    return @[
+        @{ @"kind": @"slider", @"key": kSettingsSnowAmount, @"title": @"Amount",
+           @"min": @10, @"max": @300, @"step": @10, @"unit": @"%", @"default": @100 },
+    ];
+}
+
+- (void)presentCylinderPicker
+{
+    __weak typeof(self) weakSelf = self;
+    CylinderEffectsViewController *picker = [[CylinderEffectsViewController alloc]
+        initWithSetting:[NSUserDefaults.standardUserDefaults stringForKey:kSettingsCylinderEffect]
+               onChange:^(NSString *setting) {
+            [NSUserDefaults.standardUserDefaults setObject:setting forKey:kSettingsCylinderEffect];
+            settings_note_package_configuration_changed(kSettingsCylinderEffect);
+            settings_schedule_live_apply_for_key(kSettingsCylinderEffect);
+            [weakSelf.tableView reloadData];
+        }];
+    [self.navigationController pushViewController:picker animated:YES];
+}
+
 - (void)presentCarrierAliasEditor
 {
     __weak typeof(self) weakSelf = self;
@@ -17952,6 +18092,8 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionLiquidGlass: return self.liquidGlassRows;
         case SectionSwitcherAutoClose: return self.switcherAutoCloseRows;
         case SectionCarrierAlias: return self.carrierAliasRows;
+        case SectionCylinder: return self.cylinderRows;
+        case SectionSnow: return self.snowRows;
         case SectionLiveWP: return self.liveWPRows;
         case SectionQuickLoader: return self.quickLoaderRows;
         case SectionRepoTweaks: return self.repoTweaksRows;
@@ -17982,6 +18124,8 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"iPad Dock",          @"icon": @"dock.rectangle",                      @"color": [UIColor systemBlueColor],   @"section": @(SectionFloatingDock) },
         @{ @"title": @"Auto-Close Switcher Cards", @"icon": @"rectangle.stack.badge.minus",  @"color": [UIColor systemRedColor],    @"section": @(SectionSwitcherAutoClose) },
         @{ @"title": @"Carrier Alias",      @"icon": @"simcard.2",                           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarrierAlias) },
+        @{ @"title": @"Cylinder",           @"icon": @"cube.transparent",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionCylinder) },
+        @{ @"title": @"Snow",               @"icon": @"snowflake",                           @"color": [UIColor systemCyanColor],   @"section": @(SectionSnow) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Lite",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -18301,6 +18445,13 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
             return @"Adds extra padding and icon scaling on top of the stock home/dock layout. New apps and pages use it too. Icons keep their proportions; padding moves them closer together, so with a lot of padding also lower the icon scale. Widgets keep their size. Hit Run to apply; values aren't persisted across respring.";
         }
         return @"Adds extra padding and per-icon scaling on top of the stock home/dock layout. Defaults are zero padding and 100% scale (no change). Toggle Enable on and hit Run to apply; values aren't persisted across respring.";
+    }
+    if (s == SectionCylinder) {
+        return @"Pages move in 3D while you swipe between them.\n\n"
+               @"Run Cyanide after choosing, and keep it open with the screen on until the run finishes. New icons and pages get the effect too; run it again after moving many icons, adding widgets or changing the size of the home screen grid. A respring removes it until the next run.";
+    }
+    if (s == SectionSnow) {
+        return @"Snow falls over the home screen, and stops while an app is open. A respring removes it until the next run.";
     }
     if (s == SectionCarrierAlias) {
         return @"Shows your own names for your carriers. A name follows the carrier, not the SIM slot, so it stays right when eSIMs trade places. "
@@ -22993,6 +23144,12 @@ void cyanide_present_contact(UIViewController *host)
             }
         }
         // The number row falls through to the generic number-entry handler.
+    }
+
+    if (indexPath.section == SectionCylinder) {
+        NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
+        if ([row[@"action"] isEqualToString:@"cylinder-pick"]) [self presentCylinderPicker];
+        return;
     }
 
     if (indexPath.section == SectionCarrierAlias) {

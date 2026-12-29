@@ -135,6 +135,8 @@ static const NSInteger kSecRepoTweaks       = SectionRepoTweaks;
 static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
+static const NSInteger kSecCylinder         = SectionCylinder;
+static const NSInteger kSecSnow             = SectionSnow;
 
 + (NSArray<Package *> *)allPackages
 {
@@ -413,6 +415,32 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
 
         carrierAlias.settingsSection = kSecCarrierAlias;
 
+        Package *cylinder = [[Package alloc] initWithIdentifier:@"com.darksword.cylinder"
+                                           name:@"Cylinder"
+                               shortDescription:@"3D effects when you swipe between pages"
+                                longDescription:@"The home screen's pages turn, bend or fly apart as you swipe, and follow your finger both ways. All 62 of Cylinder's effects are here, from Cube to Rubik's Cube, Vortex and Hyperspace, and nine more. See each one before you apply it, or combine several.\n\nThe effect is worked out once for your own icons and then played by SpringBoard itself, so it uses nothing while the home screen is still. New icons and pages get it too.\n\nKeep Cyanide open and the screen on until the run finishes. Applied in memory: a respring undoes it until the next Cyanide run.\n\nThe effects are from Cylinder by Reed Weichler and Ryan Nair (MIT License), by the authors named in the list. Playing them from the scroll position is ossieandco's idea (lara-f2)."
+                                        version:@"1.0"
+                                         author:@"vishalvinjapuri"
+                                       category:@"SpringBoard"
+                                     symbolName:@"cube.transparent"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsCylinderEnabled
+                                          isNew:YES];
+        cylinder.settingsSection = kSecCylinder;
+
+        Package *snow = [[Package alloc] initWithIdentifier:@"com.darksword.snow"
+                                           name:@"Snow"
+                               shortDescription:@"Snow falling over the home screen"
+                                longDescription:@"Snow falls in front of your icons, in three sizes so it has some depth. Set how much in the tweak's settings. It isn't drawn while an app is open.\n\nApplied in memory: a respring undoes it until the next Cyanide run."
+                                        version:@"1.0"
+                                         author:@"vishalvinjapuri"
+                                       category:@"SpringBoard"
+                                     symbolName:@"snowflake"
+                                           kind:PackageInstallKindToggle
+                                     enabledKey:kSettingsSnowEnabled
+                                          isNew:YES];
+        snow.settingsSection = kSecSnow;
+
         Package *quickLoader = [[Package alloc] initWithIdentifier:@"com.darksword.quickloader"
                                            name:@"QuickLoader"
                                shortDescription:@"Executes custom .js code"
@@ -597,6 +625,8 @@ static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
             floatingDock,
             lockedPreviews,
             carrierAlias,
+            cylinder,
+            snow,
             autoClose,
             carPlayWithoutSiri,
             quickLoader,
